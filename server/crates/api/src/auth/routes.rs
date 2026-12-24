@@ -1,15 +1,10 @@
-use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{extract::State, http::StatusCode};
 use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use domain::account::{self, Email};
 use serde::{Deserialize, Serialize};
-use tower_governor::{
-    GovernorError, GovernorLayer,
-    governor::GovernorConfigBuilder,
-    key_extractor::{KeyExtractor, PeerIpKeyExtractor, SmartIpKeyExtractor},
-};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -21,61 +16,35 @@ use super::{
 };
 use crate::{
     error::{ApiError, Problem},
-    http::{AppState, Json},
+    http::{AppState, Json, RateLimit},
 };
 
 const MAX_FAILED_LOGINS: i32 = 5;
 
 pub fn routes(trust_proxy: bool) -> OpenApiRouter<AppState> {
     // Mỗi IP được gọi liền 20 lần, sau đó hồi lại 1 lượt mỗi 3 giây.
-    let mut limit = GovernorConfigBuilder::default().key_extractor(ClientIp { trust_proxy });
-    let limit = limit.per_second(3).burst_size(20).finish();
-    #[expect(clippy::expect_used, reason = "tham số là hằng số khác 0")]
-    let limit = Arc::new(limit.expect("cấu hình giới hạn hợp lệ"));
+    let limit = RateLimit { trust_proxy, burst: 20, refill: Duration::from_secs(3) };
 
     // `refresh` và `me` đứng ngoài giới hạn vì web tự gọi mỗi lần mở trang.
-    OpenApiRouter::new()
+    let limited = OpenApiRouter::new()
         .routes(routes!(register))
         .routes(routes!(verify_email))
         .routes(routes!(resend_code))
         .routes(routes!(login))
         .routes(routes!(forgot_password))
-        .routes(routes!(reset_password))
-        .layer(GovernorLayer::new(limit).error_handler(too_many_requests))
-        .routes(routes!(refresh))
-        .routes(routes!(logout))
-        .routes(routes!(me))
+        .routes(routes!(reset_password));
+    limit.apply(limited).routes(routes!(refresh)).routes(routes!(logout)).routes(routes!(me))
 }
 
-fn too_many_requests(error: GovernorError) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    match error {
-        GovernorError::TooManyRequests { .. } => ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "RATE_LIMITED",
-            "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
-        ),
-        other => ApiError::Internal(anyhow::anyhow!("không xác định được IP: {other}")),
-    }
-    .into_response()
+pub fn my_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(my_account, update_account))
 }
 
-/// Header chuyển tiếp do client tự đặt được, nên chỉ đọc khi có proxy tin cậy đứng trước.
-#[derive(Clone)]
-struct ClientIp {
-    trust_proxy: bool,
-}
-
-impl KeyExtractor for ClientIp {
-    type Key = std::net::IpAddr;
-
-    fn extract<T>(&self, request: &axum::http::Request<T>) -> Result<Self::Key, GovernorError> {
-        if self.trust_proxy {
-            SmartIpKeyExtractor.extract(request)
-        } else {
-            PeerIpKeyExtractor.extract(request)
-        }
-    }
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAccount {
+    /// Nhận email về kèo của tôi. Không ảnh hưởng email mã xác minh.
+    email_notifications: Option<bool>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -116,6 +85,7 @@ pub struct Me {
     id: Uuid,
     email: String,
     display_name: String,
+    email_notifications: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -315,6 +285,32 @@ async fn me(
     Ok(axum::Json(load_me(&state, user).await?))
 }
 
+#[utoipa::path(get, path = "/", tag = "me",
+    responses((status = 200, body = Me), (status = 401, body = Problem)))]
+async fn my_account(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> Result<axum::Json<Me>, ApiError> {
+    Ok(axum::Json(load_me(&state, user).await?))
+}
+
+#[utoipa::path(patch, path = "/", tag = "me", request_body = UpdateAccount,
+    responses((status = 200, body = Me), (status = 401, body = Problem)))]
+async fn update_account(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Json(body): Json<UpdateAccount>,
+) -> Result<axum::Json<Me>, ApiError> {
+    sqlx::query!(
+        "UPDATE users SET email_notifications = COALESCE($2, email_notifications) WHERE id = $1",
+        user,
+        body.email_notifications,
+    )
+    .execute(&state.db)
+    .await?;
+    Ok(axum::Json(load_me(&state, user).await?))
+}
+
 struct Account {
     id: Uuid,
     email: String,
@@ -368,10 +364,14 @@ async fn redeem_for(
 }
 
 async fn load_me(state: &AppState, user: Uuid) -> Result<Me, ApiError> {
-    sqlx::query_as!(Me, "SELECT id, email, display_name FROM users WHERE id = $1", user)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or_else(ApiError::unauthorized)
+    sqlx::query_as!(
+        Me,
+        "SELECT id, email, display_name, email_notifications FROM users WHERE id = $1",
+        user
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(ApiError::unauthorized)
 }
 
 async fn session_body(state: &AppState, user: Uuid) -> Result<Session, ApiError> {

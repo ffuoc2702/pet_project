@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM emails WHERE state <> 'queued' AND created_at < now() - interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "162eed8d9741ac364977e7d3b562b4538e6dae6631f1e3429e5bf95a635dc4ed"
+}

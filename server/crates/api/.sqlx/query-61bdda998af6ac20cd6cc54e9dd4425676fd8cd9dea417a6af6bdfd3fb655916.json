@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fee_type AS \"fee_type: FeeType\", gender AS \"gender: Gender\", court_booked\n           FROM listings WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fee_type: FeeType",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "gender: Gender",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "gender"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "court_booked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "court_booked"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "61bdda998af6ac20cd6cc54e9dd4425676fd8cd9dea417a6af6bdfd3fb655916"
+}

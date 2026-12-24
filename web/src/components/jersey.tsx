@@ -19,19 +19,21 @@ export function Jersey({ filled, className }: { filled: boolean; className?: str
 
 const MAX_SHOWN = 10
 
-export function Slots({ accepted, slots }: { accepted: number; slots: number }) {
+/** `closed`: trận đã xác nhận hoặc đã xong, chỉ còn đếm người chơi chứ không mời vào chỗ trống. */
+export function Slots({ accepted, slots, closed }: { accepted: number; slots: number; closed?: boolean }) {
+  const shown = closed ? accepted : slots
   const left = slots - accepted
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @xl:justify-end">
-      {slots <= MAX_SHOWN && (
+      {shown <= MAX_SHOWN && (
         <span className="flex flex-wrap text-primary">
-          {Array.from({ length: slots }, (_, index) => (
+          {Array.from({ length: shown }, (_, index) => (
             <Jersey key={index} filled={index < accepted} className="size-6" />
           ))}
         </span>
       )}
       <span className="text-sm font-semibold whitespace-nowrap">
-        {left === 0 ? 'Đủ người' : `Còn ${left}/${slots} chỗ`}
+        {closed ? `${accepted} người chơi` : left === 0 ? 'Đủ người' : `Còn ${left}/${slots} chỗ`}
       </span>
     </div>
   )

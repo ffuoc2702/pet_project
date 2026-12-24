@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET title = $2, note = $3, contact = $4, venue_name = $5, district = $6,\n                city = $7, latitude = $8, longitude = $9, starts_at = $10, cutoff = $11,\n                duration_minutes = $12, level_min = $13, level_max = $14, slots = $15,\n                fee_vnd = $16, fee_female_vnd = $17, ball_note = $18, fee_type = $19,\n                gender = $20, court_booked = $21, host_reminded_at = NULL, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Float8",
+        "Float8",
+        "Timestamptz",
+        "Timestamptz",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8aaf44b3b3aefd28127d968e61baf0d52ada67114471a4a43d09e3eddadcb6d4"
+}

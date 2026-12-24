@@ -2,13 +2,18 @@ use std::{sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    extract::{FromRequest, FromRequestParts},
+    extract::{DefaultBodyLimit, FromRequest, FromRequestParts},
     http::StatusCode,
+    response::IntoResponse,
     routing::{any, get},
 };
 use sqlx::PgPool;
+use tower_governor::{
+    GovernorError, GovernorLayer,
+    governor::GovernorConfigBuilder,
+    key_extractor::{KeyExtractor, PeerIpKeyExtractor, SmartIpKeyExtractor},
+};
 use tower_http::{
-    limit::RequestBodyLimitLayer,
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
     services::{ServeDir, ServeFile},
     timeout::TimeoutLayer,
@@ -17,7 +22,16 @@ use tower_http::{
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
-use crate::{auth, config::Config, error::ApiError, listings, mail::Mailer, sports};
+use crate::{
+    auth,
+    config::Config,
+    error::ApiError,
+    listings,
+    mail::Mailer,
+    notifications,
+    places::{self, Places},
+    sports,
+};
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -25,12 +39,13 @@ pub struct AppState(Arc<Inner>);
 pub struct Inner {
     pub db: PgPool,
     pub mailer: Mailer,
+    pub places: Places,
     pub config: Config,
 }
 
 impl AppState {
-    pub fn new(db: PgPool, mailer: Mailer, config: Config) -> Self {
-        Self(Arc::new(Inner { db, mailer, config }))
+    pub fn new(db: PgPool, mailer: Mailer, places: Places, config: Config) -> Self {
+        Self(Arc::new(Inner { db, mailer, places, config }))
     }
 }
 
@@ -63,7 +78,9 @@ fn api_routes(trust_proxy: bool) -> OpenApiRouter<AppState> {
         .nest("/api/auth", auth::routes(trust_proxy))
         .nest("/api/sports", sports::routes())
         .nest("/api/listings", listings::routes())
-        .nest("/api/me", listings::my_routes())
+        .nest("/api/places", places::routes(trust_proxy))
+        .nest("/api/notifications", notifications::routes())
+        .nest("/api/me", listings::my_routes().merge(auth::my_routes()))
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {
@@ -81,12 +98,13 @@ pub fn app(state: AppState) -> Router {
         None => api.fallback(unknown_route),
     };
 
-    app.with_state(state)
+    app.method_not_allowed_fallback(wrong_method)
+        .with_state(state)
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(15),
         ))
-        .layer(RequestBodyLimitLayer::new(64 * 1024))
+        .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
@@ -99,6 +117,62 @@ async fn health(
     Ok("ok")
 }
 
+async fn wrong_method() -> ApiError {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "METHOD_NOT_ALLOWED",
+        "Đường dẫn này không hỗ trợ thao tác vừa gửi.",
+    )
+}
+
 async fn unknown_route() -> ApiError {
     ApiError::not_found("Không tìm thấy đường dẫn này.")
+}
+
+/// Giới hạn tần suất theo IP: gọi liền `burst` lần, sau đó hồi lại một lượt mỗi `refill`.
+pub struct RateLimit {
+    pub trust_proxy: bool,
+    pub burst: u32,
+    pub refill: Duration,
+}
+
+impl RateLimit {
+    pub fn apply(self, routes: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+        let mut config = GovernorConfigBuilder::default()
+            .key_extractor(ClientIp { trust_proxy: self.trust_proxy });
+        let config = config.period(self.refill).burst_size(self.burst).finish();
+        #[expect(clippy::expect_used, reason = "tham số là hằng số khác 0")]
+        let config = Arc::new(config.expect("cấu hình giới hạn hợp lệ"));
+        routes.layer(GovernorLayer::new(config).error_handler(too_many_requests))
+    }
+}
+
+fn too_many_requests(error: GovernorError) -> axum::response::Response {
+    match error {
+        GovernorError::TooManyRequests { .. } => ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+        ),
+        other => ApiError::Internal(anyhow::anyhow!("không xác định được IP: {other}")),
+    }
+    .into_response()
+}
+
+/// Header chuyển tiếp do client tự đặt được, nên chỉ đọc khi có proxy tin cậy đứng trước.
+#[derive(Clone)]
+struct ClientIp {
+    trust_proxy: bool,
+}
+
+impl KeyExtractor for ClientIp {
+    type Key = std::net::IpAddr;
+
+    fn extract<T>(&self, request: &axum::http::Request<T>) -> Result<Self::Key, GovernorError> {
+        if self.trust_proxy {
+            SmartIpKeyExtractor.extract(request)
+        } else {
+            PeerIpKeyExtractor.extract(request)
+        }
+    }
 }

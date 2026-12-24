@@ -1,4 +1,4 @@
-use crate::{Checker, Violation, length_in};
+use crate::{Checker, Violation, length_in, text_in};
 
 /// Email đã chuẩn hóa; hai cách viết hoa/thường khác nhau là cùng một tài khoản.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub fn register(
     check.require(parsed.is_some(), "email", "Email chưa đúng định dạng.");
     check_password(&mut check, password);
     check.require(
-        length_in(display_name, 2..=50),
+        text_in(display_name, 2..=50),
         "displayName",
         "Tên hiển thị cần từ 2 đến 50 ký tự.",
     );
@@ -81,6 +81,14 @@ mod tests {
         let fields: Vec<_> =
             register("sai", "ngan", " ").unwrap_err().iter().map(|v| v.field).collect();
         assert_eq!(fields, ["email", "password", "displayName"]);
+    }
+
+    #[test]
+    fn invisible_names_are_rejected() {
+        let name = |name: &str| register("an@x.vn", "mat-khau-dai", name).is_ok();
+        assert!(!name("\u{200b}\u{200b}\u{200b}"));
+        assert!(!name("A\u{2060}"));
+        assert!(name("Lê Ý"));
     }
 
     #[test]

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM listings\n         WHERE (status = 'open' AND cutoff <= now())\n            OR (status = 'matched' AND starts_at <= now())\n            OR (host_reminded_at IS NULL AND accepted > 0\n                AND ((status = 'open' AND cutoff <= now() + $1)\n                  OR (status = 'matched' AND starts_at <= now() + $1)))\n            OR (status = 'confirmed' AND players_reminded_at IS NULL\n                AND starts_at > now() AND starts_at <= now() + $2)\n            OR (status = 'confirmed' AND finish_reminded_at IS NULL\n                AND starts_at + make_interval(mins => duration_minutes) <= now())\n         ORDER BY starts_at LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Interval",
+        "Interval",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "97b5188e5864683195c3419c8d8a911e01b4a262a7b1e292ad50f6fe865c43fa"
+}

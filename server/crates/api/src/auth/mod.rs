@@ -3,5 +3,5 @@ mod password;
 mod routes;
 mod session;
 
-pub use routes::routes;
+pub use routes::{my_routes, routes};
 pub use session::{AuthUser, MaybeUser};

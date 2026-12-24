@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE join_requests SET status = 'withdrawn', decided_at = $2, late_withdrawn_at = $3,\n                withdraw_reason = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "25f1922be662bbbe0270dd9608dc9a4b5945b74c17288743f600f621070073b3"
+}

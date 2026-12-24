@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT request_status(r.status, listing_status(l.status, l.cutoff, l.starts_at))\n                              AS \"status!: JoinStatus\",\n                          r.late_withdrawn_at IS NOT NULL AS \"late!\"\n                   FROM join_requests r JOIN listings l ON l.id = r.listing_id\n                   WHERE r.listing_id = $1 AND r.player_id = $2\n                   ORDER BY r.created_at DESC, r.id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status!: JoinStatus",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "late!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "b35a148f1a91c103e09cb87aaf97e7e080f21f4dd5f83a259c5f99f9625e0966"
+}

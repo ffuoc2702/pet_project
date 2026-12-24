@@ -1,309 +1,254 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { Navigation } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { toast } from 'sonner'
-import { Field, PendingButton } from '@/components/form'
+import { ActionDock } from '@/components/action-dock'
+import { ContactPanel } from '@/components/contact-panel'
 import { Slots } from '@/components/jersey'
-import { ErrorState } from '@/components/states'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
+import { LevelRange } from '@/components/level-range'
+import { VenueMap } from '@/components/map'
+import { directionsUrl } from '@/components/map/geo'
+import { Notice } from '@/components/notice'
+import { ShareButton } from '@/components/share-button'
+import { EmptyState, ErrorState } from '@/components/states'
+import { ListingStatus } from '@/components/status'
+import { StatusTimeline } from '@/components/status-timeline'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
-import { api, messageOf, unwrap, type JoinRequest, type ListingDetail } from '@/lib/api'
-import { formatDay, formatDuration, formatFee, formatLevels, formatTime } from '@/lib/format'
+import { ApiError, type JoinRequest, type ListingDetail } from '@/lib/api'
+import {
+  formatDay,
+  formatDuration,
+  formatFee,
+  formatGender,
+  formatLevels,
+  formatMoment,
+  formatTime,
+} from '@/lib/format'
 import { useSession } from '@/lib/session'
+import { useWideScreen } from '@/lib/use-media'
+import { useNow } from '@/lib/use-now'
+import { ActionButton } from './action-button'
+import { situationOf } from './actions'
+import { isClosed } from './listing-row'
 import { useJoinRequests, useListing } from './queries'
-
-/** Mọi thao tác trên kèo đều có thể đổi số chỗ, nên làm mới toàn bộ dữ liệu kèo. */
-function useAction<T = void>(action: (input: T) => Promise<unknown>, success: string) {
-  const queries = useQueryClient()
-  return useMutation({
-    mutationFn: action,
-    onSuccess: () => toast.success(success),
-    onError: (error) => toast.error(messageOf(error)),
-    // Thất bại thường do người khác vừa thay đổi, nên cũng phải tải lại.
-    onSettled: () => queries.invalidateQueries({ queryKey: ['listings'] }),
-  })
-}
+import { Requests } from './requests'
+import { shareText } from './share-text'
 
 export function ListingPage() {
   const { id = '' } = useParams()
   const listing = useListing(id)
   if (listing.isPending) {
     return (
-      <div className="gutter space-y-4 py-12" aria-busy="true" aria-label="Đang tải kèo">
+      <div className="gutter space-y-4 py-12" role="status" aria-label="Đang tải kèo">
         <Skeleton className="h-12 w-2/3" />
         <Skeleton className="h-64" />
       </div>
     )
   }
   if (listing.isError) {
+    const hidden = listing.error instanceof ApiError && listing.error.code === 'NOT_FOUND'
     return (
       <div className="gutter py-12">
-        <ErrorState error={listing.error} retry={() => void listing.refetch()} />
+        {hidden ? (
+          <HiddenListing />
+        ) : (
+          <ErrorState error={listing.error} retry={() => void listing.refetch()} />
+        )}
       </div>
     )
   }
   return <Detail listing={listing.data} />
 }
 
+/** Kèo đã đóng chỉ người liên quan xem được, nên đường dẫn cũ trong nhóm chat hay dẫn tới đây. */
+function HiddenListing() {
+  const guest = useSession((state) => !state.user)
+  const location = useLocation()
+  return (
+    <>
+      <title>Không xem được kèo · Matching Sports</title>
+      <EmptyState
+        heading="h1"
+        title="Không xem được kèo này"
+        action={
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button asChild>
+              <Link to="/">Xem các kèo đang mở</Link>
+            </Button>
+            {guest && (
+              <Button asChild variant="outline">
+                <Link to="/login" state={{ from: location.pathname }}>
+                  Đăng nhập
+                </Link>
+              </Button>
+            )}
+          </div>
+        }
+      >
+        Kèo có thể đã kết thúc, bị hủy, hoặc đường dẫn không đúng.
+      </EmptyState>
+    </>
+  )
+}
+
 function Detail({ listing }: { listing: ListingDetail }) {
-  const upcoming = !listing.cancelled && new Date(listing.startsAt) > new Date()
+  const signedIn = useSession((state) => state.user !== null)
+  const wide = useWideScreen()
+  const now = useNow()
+  const { note, primary, secondary } = situationOf(listing, signedIn, now)
+  const requests = useJoinRequests(listing.id, listing.isHost)
+  const absent = requests.data?.filter((request) => request.lateWithdrawnAt) ?? []
+  const shareable = !['completed', 'cancelled', 'expired'].includes(listing.status)
+
+  const share = shareable && (
+    <ShareButton
+      title={listing.title}
+      text={shareText(listing)}
+      url={`${location.origin}/listings/${listing.id}`}
+    />
+  )
+  const actionCard = (
+    <section aria-label="Việc của bạn" className="space-y-4">
+      <Slots accepted={listing.accepted} slots={listing.slots} closed={isClosed(listing.status)} />
+      <p className="font-semibold">{note}</p>
+      <div className="flex flex-wrap gap-3 empty:hidden lg:flex-col">
+        {wide && primary && <ActionButton action={primary} listing={listing} />}
+        {secondary.map((action) => (
+          <ActionButton key={action} action={action} listing={listing} variant="outline" />
+        ))}
+        {/* Điện thoại: khi có nút chính thì nút chia sẻ nằm cạnh nó ở đáy. */}
+        {(wide || !primary) && share}
+      </div>
+    </section>
+  )
+  const progress = (
+    <>
+      {listing.myRequest === 'accepted' && <ContactPanel contact={listing.contact} name={listing.hostName} />}
+      <section>
+        <h2 className="display mb-4 text-2xl">Diễn biến kèo</h2>
+        <StatusTimeline status={listing.status} note={timelineNote(listing)} />
+      </section>
+    </>
+  )
+
   return (
     <article>
       <title>{`${listing.title} · Matching Sports`}</title>
       <header className="bg-field text-field-foreground">
-        <div className="gutter py-10 lg:py-14">
-          <p className="font-semibold">
-            {listing.sportName} {listing.formatName.toLowerCase()}
-          </p>
-          <h1 className="display mt-2 max-w-4xl text-4xl break-words text-field-title sm:text-5xl">
+        <div className="gutter py-8 lg:py-12">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="font-semibold">
+              {listing.sportName} {listing.formatName.toLowerCase()}
+            </p>
+            <ListingStatus status={listing.status} />
+          </div>
+          <h1 className="sign-title mt-3 max-w-4xl text-[2.5rem] wrap-anywhere sm:text-5xl">
             {listing.title}
           </h1>
-          <p className="mt-4 text-lg first-letter:uppercase">
-            {formatDay(listing.startsAt)}, lúc <strong>{formatTime(listing.startsAt)}</strong>
+          <p className="mt-5 flex flex-wrap items-baseline gap-x-3 text-lg">
+            <span className="display text-4xl tabular-nums">{formatTime(listing.startsAt)}</span>
+            <span className="first-letter:uppercase">{formatDay(listing.startsAt)}</span>
           </p>
         </div>
       </header>
-      <div className="gutter grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-10">
-          <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
-            <Fact label="Sân">
-              {listing.venueName}
-              <span className="block font-normal text-muted-foreground">
-                {listing.district}, {listing.city}
-              </span>
-            </Fact>
-            <Fact label="Thời lượng">{formatDuration(listing.durationMinutes)}</Fact>
-            <Fact label="Trình độ">{formatLevels(listing.levelMin, listing.levelMax)}</Fact>
-            <Fact label="Chi phí">{formatFee(listing.feeVnd)}</Fact>
-            <Fact label="Chủ kèo">{listing.hostName}</Fact>
-            {listing.contact && <Fact label="Liên hệ">{listing.contact}</Fact>}
-          </dl>
+
+      <div className="gutter grid gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:py-10">
+        <div className="min-w-0 space-y-10">
+          {absent.map((request) => (
+            <AbsenceNotice key={request.id} request={request} />
+          ))}
+          {!wide && actionCard}
+          {listing.isHost && <Requests listing={listing} requests={requests} now={now} />}
+          <Venue listing={listing} />
+          <Facts listing={listing} />
           {listing.note && (
             <section>
               <h2 className="display text-2xl">Ghi chú</h2>
-              <p className="mt-3 max-w-prose break-words whitespace-pre-line">{listing.note}</p>
+              <p className="mt-3 max-w-prose wrap-anywhere whitespace-pre-line">{listing.note}</p>
             </section>
           )}
-          {listing.isHost && <Requests listing={listing} upcoming={upcoming} />}
+          {!wide && progress}
         </div>
-        <aside className="h-fit space-y-5 rounded-lg border bg-card p-5 lg:sticky lg:top-6">
-          <Slots accepted={listing.accepted} slots={listing.slots} />
-          {!upcoming ? (
-            <p className="text-muted-foreground">
-              {listing.cancelled ? 'Kèo này đã bị hủy.' : 'Kèo này đã bắt đầu hoặc đã kết thúc.'}
-            </p>
-          ) : listing.isHost ? (
-            <CancelListing id={listing.id} />
-          ) : (
-            <JoinPanel listing={listing} />
-          )}
-        </aside>
+        {wide && (
+          <aside className="sticky top-6 h-fit space-y-8">
+            <div className="rounded-lg border bg-card p-5">{actionCard}</div>
+            {progress}
+          </aside>
+        )}
+        {!wide && primary && (
+          <ActionDock>
+            <ActionButton action={primary} listing={listing} className="min-w-0 flex-1 px-3" />
+            {share}
+          </ActionDock>
+        )}
       </div>
     </article>
   )
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function timelineNote(listing: ListingDetail): string | undefined {
+  if (listing.status === 'open') return `Nhận người đến ${formatMoment(listing.cutoff)}`
+  if (listing.status === 'cancelled' && listing.cancelReason) return `Lý do: ${listing.cancelReason}`
+  return undefined
+}
+
+function AbsenceNotice({ request }: { request: JoinRequest }) {
   return (
-    <div>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold break-words">{children}</dd>
-    </div>
+    <Notice tone="warning" title={`${request.playerName} báo không tới được`}>
+      {request.withdrawReason}
+    </Notice>
   )
 }
 
-function JoinPanel({ listing }: { listing: ListingDetail }) {
-  const user = useSession((state) => state.user)
-  const location = useLocation()
-  const [message, setMessage] = useState('')
-  const path = { params: { path: { id: listing.id } } }
-  const join = useAction(
-    () => unwrap(api.POST('/api/listings/{id}/requests', { ...path, body: { message } })),
-    'Đã gửi yêu cầu. Chờ chủ kèo duyệt nhé.',
-  )
-  const withdraw = useAction(
-    () => unwrap(api.POST('/api/listings/{id}/requests/withdraw', path)),
-    'Đã rút khỏi kèo.',
-  )
-
-  if (listing.myRequest === 'rejected') return <p>Chủ kèo đã từ chối yêu cầu của bạn.</p>
-  if (listing.myRequest === 'pending' || listing.myRequest === 'accepted') {
-    const accepted = listing.myRequest === 'accepted'
-    return (
-      <>
-        <p className="font-semibold">{accepted ? 'Bạn đã có chỗ.' : 'Đang chờ chủ kèo duyệt.'}</p>
-        {accepted && (
-          <p className="text-sm text-muted-foreground">Liên hệ chủ kèo theo thông tin trong trang này.</p>
-        )}
-        <Confirm
-          trigger={accepted ? 'Rút khỏi kèo…' : 'Rút yêu cầu…'}
-          title={accepted ? 'Rút khỏi kèo này?' : 'Rút yêu cầu này?'}
-          description={
-            accepted
-              ? 'Chỗ của bạn sẽ được mở lại cho người khác.'
-              : 'Bạn vẫn có thể xin lại khi kèo còn chỗ.'
-          }
-          pending={withdraw.isPending}
-          onConfirm={() => withdraw.mutate()}
-        />
-      </>
-    )
-  }
-  if (listing.accepted >= listing.slots) return <p>Kèo đã đủ người. Quay lại sau nếu có người rút.</p>
-  if (!user) {
-    return (
-      <Button asChild className="w-full">
-        <Link to="/login" state={{ from: location.pathname }}>
-          Đăng nhập để xin vào kèo
-        </Link>
-      </Button>
-    )
-  }
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        join.mutate()
-      }}
-    >
-      <Field label="Lời nhắn cho chủ kèo (không bắt buộc)">
-        {(control) => (
-          <Textarea
-            {...control}
-            value={message}
-            maxLength={300}
-            placeholder="Mình đá hậu vệ, có mặt trước 10 phút…"
-            onChange={(event) => setMessage(event.target.value)}
-          />
-        )}
-      </Field>
-      <PendingButton type="submit" pending={join.isPending} className="w-full">
-        Xin vào kèo
-      </PendingButton>
-    </form>
-  )
-}
-
-function CancelListing({ id }: { id: string }) {
-  const cancel = useAction(
-    () => unwrap(api.POST('/api/listings/{id}/cancel', { params: { path: { id } } })),
-    'Đã hủy kèo.',
-  )
-  return (
-    <>
-      <p className="text-muted-foreground">Đây là kèo của bạn.</p>
-      <Confirm
-        trigger="Hủy kèo…"
-        title="Hủy kèo này?"
-        description="Kèo sẽ không còn nhận người và không mở lại được. Hãy tự báo cho những người đã được nhận."
-        pending={cancel.isPending}
-        onConfirm={() => cancel.mutate()}
-      />
-    </>
-  )
-}
-
-function Confirm(props: {
-  trigger: string
-  title: string
-  description: string
-  pending: boolean
-  onConfirm: () => void
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <PendingButton variant="outline" className="w-full text-destructive" pending={props.pending}>
-          {props.trigger}
-        </PendingButton>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription>{props.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Quay lại</AlertDialogCancel>
-          <AlertDialogAction onClick={props.onConfirm}>{props.trigger.replace('…', '')}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-const statusLabels: Record<string, string> = { accepted: 'Đã nhận', rejected: 'Đã từ chối' }
-
-function Requests({ listing, upcoming }: { listing: ListingDetail; upcoming: boolean }) {
-  const requests = useJoinRequests(listing.id)
-  const decide = useAction(({ request, verdict }: { request: JoinRequest; verdict: 'accept' | 'reject' }) => {
-    const params = { path: { id: listing.id, request_id: request.id } }
-    return unwrap(
-      verdict === 'accept'
-        ? api.POST('/api/listings/{id}/requests/{request_id}/accept', { params })
-        : api.POST('/api/listings/{id}/requests/{request_id}/reject', { params }),
-    )
-  }, 'Đã lưu quyết định.')
-  const full = listing.accepted >= listing.slots
-
+function Venue({ listing }: { listing: ListingDetail }) {
+  const point = { lat: listing.latitude, lng: listing.longitude }
   return (
     <section>
-      <h2 className="display text-2xl">Người xin vào</h2>
-      {requests.isError ? (
-        <ErrorState error={requests.error} retry={() => void requests.refetch()} />
-      ) : requests.data?.length === 0 ? (
-        <p className="mt-3 text-muted-foreground">
-          Chưa có ai. Gửi đường dẫn trang này cho bạn bè để rủ thêm người.
-        </p>
-      ) : (
-        <ul className="mt-3 divide-y border-y">
-          {requests.data?.map((request) => (
-            <li key={request.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
-              <div className="min-w-0 flex-1 basis-60">
-                <p className="font-semibold break-words">{request.playerName}</p>
-                {request.message && (
-                  <p className="mt-1 break-words text-muted-foreground">{request.message}</p>
-                )}
-              </div>
-              {request.status === 'pending' && upcoming ? (
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={decide.isPending}
-                    aria-label={`Từ chối ${request.playerName}`}
-                    onClick={() => decide.mutate({ request, verdict: 'reject' })}
-                  >
-                    Từ chối
-                  </Button>
-                  <Button
-                    disabled={decide.isPending || full}
-                    aria-label={`Nhận ${request.playerName}`}
-                    onClick={() => decide.mutate({ request, verdict: 'accept' })}
-                  >
-                    Nhận
-                  </Button>
-                </div>
-              ) : (
-                <span className="text-sm font-semibold text-muted-foreground">
-                  {statusLabels[request.status] ?? 'Chưa duyệt'}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="display text-2xl">Sân</h2>
+          <p className="mt-2 text-lg font-semibold wrap-anywhere">{listing.venueName}</p>
+          <p className="wrap-anywhere text-muted-foreground">
+            {listing.district}, {listing.city}
+          </p>
+        </div>
+        <Button asChild variant="outline">
+          <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
+            <Navigation aria-hidden="true" />
+            Chỉ đường
+          </a>
+        </Button>
+      </div>
+      <VenueMap className="mt-4 h-60 rounded-lg" point={point} name={listing.venueName} />
     </section>
+  )
+}
+
+function Facts({ listing }: { listing: ListingDetail }) {
+  const gender = formatGender(listing.gender)
+  return (
+    <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+      <Fact label="Trình độ">
+        <LevelRange min={listing.levelMin} max={listing.levelMax} className="mr-2" />
+        {formatLevels(listing.levelMin, listing.levelMax)}
+      </Fact>
+      <Fact label="Chi phí">{formatFee(listing)}</Fact>
+      <Fact label="Thời lượng">{formatDuration(listing.durationMinutes)}</Fact>
+      <Fact label="Hạn nhận người">{formatMoment(listing.cutoff)}</Fact>
+      {gender && <Fact label="Giới tính">{gender}</Fact>}
+      {listing.ballNote && <Fact label="Cầu, bóng">{listing.ballNote}</Fact>}
+      <Fact label="Tình trạng sân">{listing.courtBooked ? 'Đã đặt sân' : 'Chưa đặt sân'}</Fact>
+      <Fact label="Chủ kèo">{listing.hostName}</Fact>
+      {listing.isHost && listing.contact && <Fact label="Liên hệ của bạn">{listing.contact}</Fact>}
+    </dl>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold wrap-anywhere">{children}</dd>
+    </div>
   )
 }

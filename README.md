@@ -49,6 +49,7 @@ cd web && npm run e2e                  # cần Docker và server đang chạy
 trường xem [server/.env.example](server/.env.example). Khi chạy thật:
 
 - Đặt sau reverse proxy HTTPS và giữ `COOKIE_SECURE=true`.
+- Đặt `PUBLIC_URL` là địa chỉ web công khai, dùng cho đường dẫn trong email. Bắt buộc khi `COOKIE_SECURE=true`.
 - `JWT_SECRET` và `CODE_PEPPER` phải là chuỗi ngẫu nhiên riêng, ít nhất 32 byte.
 - Chỉ bật `TRUST_PROXY=true` khi proxy **ghi đè** `X-Forwarded-For`; nếu proxy chỉ nối thêm, client có thể
   giả IP để né giới hạn tần suất.

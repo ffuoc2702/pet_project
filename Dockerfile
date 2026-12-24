@@ -15,7 +15,9 @@ ENV SQLX_OFFLINE=true
 RUN cargo build --release --locked --bin api
 
 FROM debian:trixie-slim
-RUN useradd --system app
+# Chứng chỉ gốc để server gọi HTTPS ra ngoài (tìm địa điểm).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && useradd --system app
 COPY --from=server /server/target/release/api /usr/local/bin/api
 COPY --from=web /web/dist /srv/web
 ENV WEB_DIST=/srv/web BIND_ADDR=0.0.0.0:8080 LOG_FORMAT=json

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { MAILPIT_URL } from './support/env.ts'
 
 const PASSWORD = 'mat-khau-rat-dai'
 
@@ -6,8 +7,8 @@ async function codeFor(email: string): Promise<string> {
   let code = ''
   await expect(async () => {
     const query = encodeURIComponent(`to:${email}`)
-    const found = await (await fetch(`http://127.0.0.1:8025/api/v1/search?query=${query}`)).json()
-    const mail = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${found.messages[0].ID}`)).json()
+    const found = await (await fetch(`${MAILPIT_URL}/api/v1/search?query=${query}`)).json()
+    const mail = await (await fetch(`${MAILPIT_URL}/api/v1/message/${found.messages[0].ID}`)).json()
     code = mail.Text.match(/\b\d{6}\b/)[0]
   }).toPass({ timeout: 10_000 })
   return code

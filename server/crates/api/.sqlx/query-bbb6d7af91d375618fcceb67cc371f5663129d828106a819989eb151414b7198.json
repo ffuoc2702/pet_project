@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.player_id, u.display_name AS player_name, r.message,\n                  request_status(r.status, listing_status(l.status, l.cutoff, l.starts_at))\n                      AS \"status!: JoinStatus\",\n                  r.created_at, r.late_withdrawn_at, r.withdraw_reason\n           FROM (SELECT DISTINCT ON (player_id) * FROM join_requests WHERE listing_id = $1\n                 ORDER BY player_id, created_at DESC, id DESC) r\n           JOIN listings l ON l.id = r.listing_id\n           JOIN users u ON u.id = r.player_id\n           WHERE r.status <> 'withdrawn' OR r.late_withdrawn_at IS NOT NULL\n           ORDER BY r.created_at, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "player_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "player_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "player_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status!: JoinStatus",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "late_withdrawn_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "late_withdrawn_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "withdraw_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "join_requests",
+            "name": "withdraw_reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "bbb6d7af91d375618fcceb67cc371f5663129d828106a819989eb151414b7198"
+}

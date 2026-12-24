@@ -1,12 +1,17 @@
 mod auth;
 mod config;
+mod emails;
 mod error;
 mod http;
 mod listings;
 mod mail;
+mod notifications;
+mod places;
+mod settings;
 mod sports;
 #[cfg(test)]
 mod tests;
+mod worker;
 
 use std::net::SocketAddr;
 
@@ -14,7 +19,7 @@ use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
-use crate::{config::Config, http::AppState, mail::Mailer};
+use crate::{config::Config, http::AppState, mail::Mailer, places::Places};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -36,8 +41,11 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!().run(&db).await.context("chạy migration thất bại")?;
 
     let mailer = Mailer::smtp(&config.smtp_url, &config.mail_from)?;
+    let places = Places::new(&config.photon_url)?;
     let addr = config.bind_addr;
-    let app = http::app(AppState::new(db, mailer, config));
+    let state = AppState::new(db, mailer, places, config);
+    worker::spawn(&state);
+    let app = http::app(state);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "server sẵn sàng");

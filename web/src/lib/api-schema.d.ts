@@ -161,7 +161,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Kèo sắp diễn ra và còn chỗ, gần nhất trước. */
+        /** Kèo đang mở, còn chỗ và chưa qua hạn chót. Có vị trí thì xếp theo khoảng cách. */
         get: operations["search"];
         put?: never;
         post: operations["create"];
@@ -178,13 +178,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Kèo đã hủy, hết hạn hoặc hoàn tất chỉ chủ kèo và người từng xin vào xem được. */
         get: operations["detail"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Sửa kèo khi đang mở và chưa nhận ai. */
+        patch: operations["edit"];
         trace?: never;
     };
     "/api/listings/{id}/cancel": {
@@ -196,7 +198,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Hủy trước giờ chơi, bắt buộc nêu lý do. */
         post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listings/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ghi nhận trận đã chơi xong; chỉ làm được sau khi hết giờ. */
+        post: operations["complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listings/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chốt trận: liên hệ mở cho người trong trận, yêu cầu còn chờ hết hiệu lực. */
+        post: operations["confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -210,7 +247,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách người xin vào, chỉ chủ kèo xem được. */
+        /** Yêu cầu gần nhất của từng người, chỉ chủ kèo xem được. Người tự rút đúng hạn không hiện. */
         get: operations["list"];
         put?: never;
         post: operations["send"];
@@ -229,7 +266,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rút yêu cầu của chính mình, kể cả khi đã được nhận. */
+        /** Rút yêu cầu của chính mình. Đã được nhận và quá hạn thì là báo không tới: phải có lý do. */
         post: operations["withdraw"];
         delete?: never;
         options?: never;
@@ -269,6 +306,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["my_account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_account"];
+        trace?: never;
+    };
     "/api/me/listings": {
         parameters: {
             query?: never;
@@ -278,6 +331,106 @@ export interface paths {
         };
         /** Kèo mình tạo và kèo mình xin tham gia. */
         get: operations["mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thông báo của tôi, mới nhất trước. */
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["read_all_notifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unread_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đọc lại thông báo đã đọc thì giữ nguyên thời điểm đọc đầu tiên. */
+        post: operations["read_notification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gợi ý địa điểm ở Việt Nam theo tên. Dữ liệu thiếu nhiều sân nên danh sách rỗng là bình thường. */
+        get: operations["search_places"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Địa chỉ gần điểm vừa thả ghim nhất; `null` khi không có gì gần đó. */
+        get: operations["reverse_place"];
         put?: never;
         post?: never;
         delete?: never;
@@ -306,20 +459,47 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CancelListing: {
+            /** @description Từ 3 đến 300 ký tự; gửi tới người đã xin vào. */
+            reason: string;
+        };
+        ConfirmListing: {
+            /** @description Chơi luôn với số người đã nhận, bỏ các chỗ còn trống. */
+            closeRemaining?: boolean;
+        };
         CreateListing: {
+            /** @description Loại cầu hoặc bóng, tối đa 60 ký tự. */
+            ballNote?: string | null;
             city: string;
-            /** @description Chỉ chủ kèo và người đã được nhận mới thấy. */
+            /** @description Chỉ chủ kèo, và người trong trận sau khi xác nhận, mới thấy. */
             contact: string;
+            courtBooked?: boolean;
+            /**
+             * Format: date-time
+             * @description Bỏ trống thì bằng giờ chơi.
+             */
+            cutoff?: string | null;
             district: string;
             /** Format: int32 */
             durationMinutes: number;
+            /**
+             * Format: int32
+             * @description Bỏ trống là nữ trả như `feeVnd`.
+             */
+            feeFemaleVnd?: number | null;
+            feeType?: components["schemas"]["FeeType"] | null;
             /** Format: int32 */
             feeVnd: number;
             formatCode: string;
+            gender?: components["schemas"]["Gender"] | null;
+            /** Format: double */
+            latitude: number;
             /** Format: int32 */
             levelMax: number;
             /** Format: int32 */
             levelMin: number;
+            /** Format: double */
+            longitude: number;
             note?: string | null;
             /** Format: int32 */
             slots: number;
@@ -332,33 +512,95 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /**
+         * @description Trường nào bỏ trống thì giữ nguyên; `note`, `ballNote` rỗng là xóa. Gửi trường không sửa được
+         *     (môn, thể thức) sẽ bị từ chối.
+         */
+        EditListing: {
+            ballNote?: string | null;
+            city?: string | null;
+            contact?: string | null;
+            courtBooked?: boolean | null;
+            /** Format: date-time */
+            cutoff?: string | null;
+            district?: string | null;
+            /** Format: int32 */
+            durationMinutes?: number | null;
+            /**
+             * Format: int32
+             * @description Gửi `null` để bỏ phí riêng cho nữ.
+             */
+            feeFemaleVnd?: number | null;
+            feeType?: components["schemas"]["FeeType"] | null;
+            /** Format: int32 */
+            feeVnd?: number | null;
+            gender?: components["schemas"]["Gender"] | null;
+            /** Format: double */
+            latitude?: number | null;
+            /** Format: int32 */
+            levelMax?: number | null;
+            /** Format: int32 */
+            levelMin?: number | null;
+            /** Format: double */
+            longitude?: number | null;
+            note?: string | null;
+            /** Format: int32 */
+            slots?: number | null;
+            /** Format: date-time */
+            startsAt?: string | null;
+            title?: string | null;
+            venueName?: string | null;
+        };
         EmailBody: {
             email: string;
         };
+        /** @enum {string} */
+        FeeType: "fixed" | "split";
         Format: {
             code: string;
             name: string;
             /** Format: int32 */
             sideSize: number;
         };
+        /** @enum {string} */
+        Gender: "any" | "male" | "female";
+        Hosted: components["schemas"]["Summary"] & {
+            /**
+             * Format: int64
+             * @description Số yêu cầu đang chờ duyệt.
+             */
+            pendingRequests: number;
+        };
         JoinRequest: {
             /** Format: date-time */
             createdAt: string;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: date-time
+             * @description Khác `null` khi người này đã được nhận nhưng báo không tới được.
+             */
+            lateWithdrawnAt?: string | null;
             message?: string | null;
+            /** Format: uuid */
+            playerId: string;
             playerName: string;
-            status: string;
+            status: components["schemas"]["RequestStatus"];
+            withdrawReason?: string | null;
         };
         Joined: components["schemas"]["Summary"] & {
-            requestStatus: string;
+            lateWithdrawn: boolean;
+            requestStatus: components["schemas"]["RequestStatus"];
         };
         ListingDetail: components["schemas"]["Summary"] & {
-            /** @description `null` khi người xem chưa được nhận vào kèo. */
+            /** @description Chỉ chủ kèo và người từng xin vào thấy. */
+            cancelReason?: string | null;
+            /** @description `null` khi người xem không ở trong trận hoặc trận chưa xác nhận. */
             contact?: string | null;
             isHost: boolean;
-            /** @description Trạng thái yêu cầu gần nhất của người đang xem. */
-            myRequest?: string | null;
+            /** @description Người đang xem đã được nhận nhưng báo không tới được. */
+            lateWithdrawn: boolean;
+            myRequest?: components["schemas"]["RequestStatus"] | null;
             note?: string | null;
         };
         ListingPage: {
@@ -370,6 +612,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /**
+         * @description `ListingStatus` của domain, ở dạng đọc từ database và trả ra JSON.
+         * @enum {string}
+         */
+        ListingStatus: "open" | "matched" | "confirmed" | "completed" | "cancelled" | "expired";
         LoginBody: {
             email: string;
             password: string;
@@ -377,12 +624,61 @@ export interface components {
         Me: {
             displayName: string;
             email: string;
+            emailNotifications: boolean;
             /** Format: uuid */
             id: string;
         };
         MyListings: {
-            hosting: components["schemas"]["Summary"][];
+            hosting: components["schemas"]["Hosted"][];
+            /** Format: int64 */
+            hostingTotal: number;
             joined: components["schemas"]["Joined"][];
+            /** Format: int64 */
+            joinedTotal: number;
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+        };
+        Notification: {
+            /** @description Văn bản thuần, chụp lại lúc gửi. */
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Loại sự kiện, ví dụ `request_received`, `match_confirmed`, `watch_match`. */
+            kind: string;
+            /**
+             * Format: uuid
+             * @description Kèo liên quan, để mở khi bấm vào.
+             */
+            listingId?: string | null;
+            /** Format: date-time */
+            readAt?: string | null;
+            title: string;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            /** Format: int64 */
+            total: number;
+        };
+        Place: {
+            address?: string | null;
+            /** @description Phường/xã, dùng cho trường `district` khi tạo kèo. */
+            area?: string | null;
+            /** @description Tỉnh/thành. */
+            city?: string | null;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            /** @description Tên sân hoặc tên đường; có thể trùng `address`. */
+            name: string;
         };
         /** @description Thân lỗi theo RFC 9457. Client rẽ nhánh theo `code`, hiển thị `detail`. */
         Problem: {
@@ -400,6 +696,11 @@ export interface components {
             email: string;
             password: string;
         };
+        /**
+         * @description `RequestStatus` của domain, ở dạng đọc từ database và trả ra JSON.
+         * @enum {string}
+         */
+        RequestStatus: "pending" | "accepted" | "rejected" | "withdrawn" | "cancelled" | "expired";
         ResetBody: {
             code: string;
             email: string;
@@ -421,25 +722,52 @@ export interface components {
         };
         /** @description Kèo như hiện trên thẻ danh sách. Không chứa thông tin liên hệ. */
         Summary: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số người đang giữ chỗ. Kèo đã hủy hoặc hết hạn giữ con số cuối cùng.
+             */
             accepted: number;
-            cancelled: boolean;
+            ballNote?: string | null;
             city: string;
+            courtBooked: boolean;
+            /**
+             * Format: date-time
+             * @description Hạn chót nhận người và rút lui tự do.
+             */
+            cutoff: string;
+            /**
+             * Format: int32
+             * @description Khoảng cách tới tâm tìm kiếm; `null` khi không tìm theo vị trí.
+             */
+            distanceMeters?: number | null;
             district: string;
             /** Format: int32 */
             durationMinutes: number;
+            /**
+             * Format: int32
+             * @description `null` là nữ trả như `feeVnd`.
+             */
+            feeFemaleVnd?: number | null;
+            feeType: components["schemas"]["FeeType"];
             /** Format: int32 */
             feeVnd: number;
+            formatCode: string;
             formatName: string;
+            /** @description Giới tính cần tìm. Chỉ là thông tin, server không chặn. */
+            gender: components["schemas"]["Gender"];
             /** Format: uuid */
             hostId: string;
             hostName: string;
             /** Format: uuid */
             id: string;
+            /** Format: double */
+            latitude: number;
             /** Format: int32 */
             levelMax: number;
             /** Format: int32 */
             levelMin: number;
+            /** Format: double */
+            longitude: number;
             /** Format: int32 */
             sideSize: number;
             /** Format: int32 */
@@ -448,12 +776,26 @@ export interface components {
             sportName: string;
             /** Format: date-time */
             startsAt: string;
+            /** @description Trạng thái hiệu lực lúc trả lời: quá hạn là `expired` ngay. */
+            status: components["schemas"]["ListingStatus"];
             title: string;
             venueName: string;
+        };
+        UnreadCount: {
+            /** Format: int64 */
+            count: number;
+        };
+        UpdateAccount: {
+            /** @description Nhận email về kèo của tôi. Không ảnh hưởng email mã xác minh. */
+            emailNotifications?: boolean | null;
         };
         VerifyBody: {
             code: string;
             email: string;
+        };
+        WithdrawRequest: {
+            /** @description Bắt buộc khi đã được nhận mà rút sau hạn chót hoặc sau khi trận đã xác nhận. */
+            reason?: string | null;
         };
     };
     responses: never;
@@ -718,13 +1060,24 @@ export interface operations {
             query?: {
                 /** @description Mã môn, ví dụ `football`. */
                 sport?: string;
+                /** @description Mã thể thức, ví dụ `football-5`. */
+                format?: string;
                 /** @description Tìm trong tiêu đề, tên sân, khu vực và tỉnh/thành. */
                 q?: string;
                 from?: string;
                 to?: string;
-                /** @description Chỉ lấy kèo nhận trình độ này (1–3). */
+                /** @description Chỉ lấy kèo nhận trình độ này (1–5). */
                 level?: number;
+                /** @description `male` hoặc `female`: gồm cả kèo không phân biệt nam nữ. */
+                gender?: "any" | "male" | "female";
+                /** @description Tâm tìm kiếm. `lat`, `lng` và `radius` phải đi cùng nhau. */
+                lat?: number;
+                lng?: number;
+                /** @description Bán kính tính bằng mét, tối đa 50 km. */
+                radius?: number;
                 page?: number;
+                /** @description Mặc định 12, tối đa 100. */
+                pageSize?: number;
             };
             header?: never;
             path?: never;
@@ -738,6 +1091,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListingPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -810,6 +1171,53 @@ export interface operations {
             };
         };
     };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditListing"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     cancel: {
         parameters: {
             query?: never;
@@ -819,7 +1227,93 @@ export interface operations {
             };
             cookie?: never;
         };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelListing"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
         requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmListing"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -922,7 +1416,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawRequest"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -939,6 +1437,14 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1020,9 +1526,70 @@ export interface operations {
             };
         };
     };
-    mine: {
+    my_account: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccount"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: {
+                /** @description Áp dụng cho cả hai danh sách. */
+                page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1038,6 +1605,214 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_all_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unread_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCount"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_places: {
+        parameters: {
+            query: {
+                /** @description Từ 2 đến 100 ký tự. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"][];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reverse_place: {
+        parameters: {
+            query: {
+                lat: number;
+                lng: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"] | null;
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

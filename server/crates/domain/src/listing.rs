@@ -1,15 +1,21 @@
-//! Kèo: một buổi chơi cần thêm người. Chủ kèo duyệt từng người xin vào.
+//! Kèo: một buổi chơi cần thêm người. Chủ kèo duyệt từng người xin vào rồi xác nhận trận.
+//!
+//! open → matched (đủ chỗ) → confirmed → completed; cancelled và expired là kết thúc.
 
 use chrono::{DateTime, Duration, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::{Checker, Violation, length_in};
+use crate::{Checker, Violation, geo, text_in};
 
 const MAX_DAYS_AHEAD: i64 = 60;
+/// Nhắc chủ kèo xác nhận trước hạn bấy lâu.
+pub const HOST_REMINDER_LEAD: Duration = Duration::hours(2);
+const MAX_FEE_VND: i32 = 5_000_000;
+const MAX_LEVEL: i16 = 5;
 
 /// Dữ liệu chủ kèo nhập, chưa kiểm tra.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Draft {
     pub title: String,
     pub note: Option<String>,
@@ -17,13 +23,21 @@ pub struct Draft {
     pub venue_name: String,
     pub district: String,
     pub city: String,
+    pub latitude: f64,
+    pub longitude: f64,
     pub starts_at: DateTime<Utc>,
+    /// Hạn chót nhận người và rút lui tự do.
+    pub cutoff: DateTime<Utc>,
     pub duration_minutes: i32,
-    /// 1 = mới chơi, 2 = trung bình, 3 = khá trở lên.
+    /// 1 = mới chơi, 2 = trung bình yếu, 3 = trung bình, 4 = trung bình khá, 5 = khá trở lên.
     pub level_min: i16,
     pub level_max: i16,
     pub slots: i32,
     pub fee_vnd: i32,
+    /// `None` là nữ trả như phí chung.
+    pub fee_female_vnd: Option<i32>,
+    /// Loại cầu hoặc bóng.
+    pub ball_note: Option<String>,
 }
 
 impl Draft {
@@ -38,43 +52,52 @@ impl Draft {
         ] {
             *text = text.trim().to_owned();
         }
-        self.note = self.note.map(|note| note.trim().to_owned()).filter(|note| !note.is_empty());
+        for text in [&mut self.note, &mut self.ball_note] {
+            *text = text.take().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
+        }
 
         let mut check = Checker::default();
-        check.require(length_in(&self.title, 5..=80), "title", "Tiêu đề cần từ 5 đến 80 ký tự.");
+        check.require(text_in(&self.title, 5..=80), "title", "Tiêu đề cần từ 5 đến 80 ký tự.");
         check.require(
-            self.note.as_deref().is_none_or(|note| length_in(note, 1..=500)),
+            self.note.as_deref().is_none_or(|note| text_in(note, 1..=500)),
             "note",
             "Ghi chú tối đa 500 ký tự.",
         );
         check.require(
-            length_in(&self.contact, 3..=100),
+            text_in(&self.contact, 3..=100),
             "contact",
             "Cách liên hệ cần từ 3 đến 100 ký tự.",
         );
         check.require(
-            length_in(&self.venue_name, 2..=100),
+            text_in(&self.venue_name, 2..=100),
             "venueName",
             "Tên sân cần từ 2 đến 100 ký tự.",
         );
         check.require(
-            length_in(&self.district, 2..=60),
+            text_in(&self.district, 2..=60),
             "district",
             "Khu vực cần từ 2 đến 60 ký tự.",
         );
-        check.require(length_in(&self.city, 2..=60), "city", "Tỉnh/thành cần từ 2 đến 60 ký tự.");
+        check.require(text_in(&self.city, 2..=60), "city", "Tỉnh/thành cần từ 2 đến 60 ký tự.");
+        geo::check_position(&mut check, self.latitude, self.longitude);
         check.require(
             self.starts_at > now && self.starts_at <= now + Duration::days(MAX_DAYS_AHEAD),
             "startsAt",
             "Giờ chơi phải ở tương lai, trong vòng 60 ngày tới.",
         );
+        check.require(self.cutoff > now, "cutoff", "Hạn nhận người phải ở tương lai.");
         check.require(
-            (30..=480).contains(&self.duration_minutes),
-            "durationMinutes",
-            "Thời lượng cần từ 30 phút đến 8 giờ.",
+            self.cutoff <= self.starts_at,
+            "cutoff",
+            "Hạn nhận người phải trước hoặc đúng giờ chơi.",
         );
         check.require(
-            1 <= self.level_min && self.level_min <= self.level_max && self.level_max <= 3,
+            (15..=480).contains(&self.duration_minutes),
+            "durationMinutes",
+            "Thời lượng cần từ 15 phút đến 8 giờ.",
+        );
+        check.require(
+            1 <= self.level_min && self.level_min <= self.level_max && self.level_max <= MAX_LEVEL,
             "levelMin",
             "Khoảng trình độ chưa hợp lệ.",
         );
@@ -84,12 +107,30 @@ impl Draft {
             "Số người cần thêm phải từ 1 đến 30.",
         );
         check.require(
-            (0..=5_000_000).contains(&self.fee_vnd),
+            (0..=MAX_FEE_VND).contains(&self.fee_vnd),
             "feeVnd",
             "Chi phí phải từ 0 đến 5.000.000đ.",
         );
+        check.require(
+            self.fee_female_vnd.is_none_or(|fee| (0..=MAX_FEE_VND).contains(&fee)),
+            "feeFemaleVnd",
+            "Chi phí phải từ 0 đến 5.000.000đ.",
+        );
+        check.require(
+            self.ball_note.as_deref().is_none_or(|note| text_in(note, 1..=60)),
+            "ballNote",
+            "Loại cầu hoặc bóng tối đa 60 ký tự.",
+        );
         check.finish(self)
     }
+}
+
+/// Lý do hủy hoặc báo không tới: người khác sẽ đọc nên không được để trống.
+pub fn validate_reason(raw: &str) -> Result<String, Vec<Violation>> {
+    let reason = raw.trim();
+    let mut check = Checker::default();
+    check.require(text_in(reason, 3..=300), "reason", "Hãy nêu lý do, từ 3 đến 300 ký tự.");
+    check.finish(reason.to_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -100,12 +141,28 @@ pub enum ListingError {
     HostCannotJoin,
     #[error("Kèo đã bị hủy.")]
     Cancelled,
+    #[error("Kèo đã hết hạn.")]
+    Expired,
     #[error("Kèo đã bắt đầu hoặc đã kết thúc.")]
     Started,
+    #[error("Trận đã được xác nhận.")]
+    Confirmed,
     #[error("Kèo đã đủ người.")]
     Full,
+    #[error("Kèo chưa đủ người. Bạn có thể chốt với số người hiện có.")]
+    NotFull,
+    #[error("Chưa có ai được nhận nên chưa chốt được.")]
+    NoPlayers,
+    #[error("Kèo đã có người được nhận nên không sửa được nữa.")]
+    HasPlayers,
+    #[error("Chỉ trận đã xác nhận mới hoàn tất được.")]
+    NotConfirmed,
+    #[error("Trận chưa kết thúc.")]
+    NotFinished,
     #[error("Yêu cầu này đã được xử lý.")]
     AlreadyDecided,
+    #[error("Đã qua hạn rút, hãy cho chủ kèo biết lý do bạn không tới được.")]
+    ReasonRequired,
 }
 
 impl ListingError {
@@ -114,73 +171,126 @@ impl ListingError {
             Self::NotHost => "NOT_HOST",
             Self::HostCannotJoin => "HOST_CANNOT_JOIN",
             Self::Cancelled => "LISTING_CANCELLED",
+            Self::Expired => "LISTING_EXPIRED",
             Self::Started => "LISTING_STARTED",
+            Self::Confirmed => "LISTING_CONFIRMED",
             Self::Full => "LISTING_FULL",
+            Self::NotFull => "LISTING_NOT_FULL",
+            Self::NoPlayers => "NO_PLAYERS",
+            Self::HasPlayers => "LISTING_HAS_PLAYERS",
+            Self::NotConfirmed => "LISTING_NOT_CONFIRMED",
+            Self::NotFinished => "MATCH_NOT_FINISHED",
             Self::AlreadyDecided => "REQUEST_ALREADY_DECIDED",
+            Self::ReasonRequired => "REASON_REQUIRED",
         }
     }
 }
+
+/// Enum lưu dưới dạng chữ trong database.
+macro_rules! text_enum {
+    ($(#[$meta:meta])* $name:ident { $($variant:ident = $text:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum $name { $($variant),+ }
+
+        impl $name {
+            pub fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $text),+ }
+            }
+
+            pub fn parse(raw: &str) -> Option<Self> {
+                match raw { $($text => Some(Self::$variant),)+ _ => None }
+            }
+        }
+    };
+}
+
+text_enum!(ListingStatus {
+    Open = "open",
+    Matched = "matched",
+    Confirmed = "confirmed",
+    Completed = "completed",
+    Cancelled = "cancelled",
+    Expired = "expired",
+});
+
+text_enum!(RequestStatus {
+    Pending = "pending",
+    Accepted = "accepted",
+    Rejected = "rejected",
+    Withdrawn = "withdrawn",
+    Cancelled = "cancelled",
+    Expired = "expired",
+});
+
+impl ListingStatus {}
 
 /// Phần trạng thái của kèo mà các quy tắc cần tới.
 #[derive(Debug, Clone)]
 pub struct Listing {
     pub host_id: Uuid,
+    pub status: ListingStatus,
     pub starts_at: DateTime<Utc>,
+    pub cutoff: DateTime<Utc>,
+    pub duration_minutes: i32,
     pub slots: i32,
     pub accepted: i32,
-    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RequestStatus {
-    Pending,
-    Accepted,
-    Rejected,
-    Withdrawn,
+pub enum Withdrawal {
+    /// Chưa giữ chỗ, hoặc trả chỗ đúng hạn.
+    Free,
+    /// Báo không tới sau hạn: chỗ bỏ trống, kèo không tuyển lại.
+    Late,
 }
 
-impl RequestStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Accepted => "accepted",
-            Self::Rejected => "rejected",
-            Self::Withdrawn => "withdrawn",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        [Self::Pending, Self::Accepted, Self::Rejected, Self::Withdrawn]
-            .into_iter()
-            .find(|status| status.as_str() == raw)
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostReminder {
+    /// Đã nhận vài người, sắp tới hạn chót.
+    StillOpen,
+    /// Đủ người mà chưa xác nhận, sắp tới giờ chơi.
+    Unconfirmed,
 }
 
 impl Listing {
-    fn ensure_upcoming(&self, now: DateTime<Utc>) -> Result<(), ListingError> {
-        if self.cancelled {
-            return Err(ListingError::Cancelled);
+    /// Trạng thái đúng tại `now`, không đợi worker ghi `expired`.
+    pub fn status_at(&self, now: DateTime<Utc>) -> ListingStatus {
+        match self.status {
+            ListingStatus::Open if self.cutoff <= now => ListingStatus::Expired,
+            ListingStatus::Matched if self.starts_at <= now => ListingStatus::Expired,
+            status => status,
         }
-        if self.starts_at <= now {
-            return Err(ListingError::Started);
-        }
-        Ok(())
     }
 
     fn ensure_host(&self, actor: Uuid) -> Result<(), ListingError> {
         if self.host_id == actor { Ok(()) } else { Err(ListingError::NotHost) }
     }
 
-    fn ensure_open_slot(&self) -> Result<(), ListingError> {
-        if self.accepted < self.slots { Ok(()) } else { Err(ListingError::Full) }
+    /// Kèo chưa kết thúc và chưa tới giờ chơi.
+    fn ensure_upcoming(&self, now: DateTime<Utc>) -> Result<ListingStatus, ListingError> {
+        match self.status_at(now) {
+            ListingStatus::Cancelled => Err(ListingError::Cancelled),
+            ListingStatus::Expired => Err(ListingError::Expired),
+            ListingStatus::Completed => Err(ListingError::Started),
+            _ if self.starts_at <= now => Err(ListingError::Started),
+            status => Ok(status),
+        }
+    }
+
+    fn ensure_open(&self, now: DateTime<Utc>) -> Result<(), ListingError> {
+        match self.ensure_upcoming(now)? {
+            ListingStatus::Open => Ok(()),
+            ListingStatus::Confirmed => Err(ListingError::Confirmed),
+            _ => Err(ListingError::Full),
+        }
     }
 
     pub fn request(&self, player: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
         if self.host_id == player {
             return Err(ListingError::HostCannotJoin);
         }
-        self.ensure_upcoming(now)?;
-        self.ensure_open_slot()
+        self.ensure_open(now)
     }
 
     pub fn accept(
@@ -194,8 +304,11 @@ impl Listing {
         if request != RequestStatus::Pending {
             return Err(ListingError::AlreadyDecided);
         }
-        self.ensure_open_slot()?;
+        self.ensure_open(now)?;
         self.accepted += 1;
+        if self.accepted == self.slots {
+            self.status = ListingStatus::Matched;
+        }
         Ok(RequestStatus::Accepted)
     }
 
@@ -213,26 +326,115 @@ impl Listing {
         Ok(RequestStatus::Rejected)
     }
 
-    /// Người chơi rút lui; nếu đã được nhận thì trả lại chỗ trống.
+    /// Người đã được nhận rút trước hạn thì kèo mở lại; sau hạn hoặc sau khi xác nhận phải nêu lý do.
     pub fn withdraw(
         &mut self,
         request: RequestStatus,
+        has_reason: bool,
         now: DateTime<Utc>,
-    ) -> Result<RequestStatus, ListingError> {
-        self.ensure_upcoming(now)?;
+    ) -> Result<Withdrawal, ListingError> {
+        let status = self.ensure_upcoming(now)?;
         match request {
-            RequestStatus::Pending => {}
-            RequestStatus::Accepted => self.accepted -= 1,
-            _ => return Err(ListingError::AlreadyDecided),
+            RequestStatus::Pending => Ok(Withdrawal::Free),
+            RequestStatus::Accepted if status != ListingStatus::Confirmed && self.cutoff > now => {
+                self.accepted -= 1;
+                self.status = ListingStatus::Open;
+                Ok(Withdrawal::Free)
+            }
+            RequestStatus::Accepted if !has_reason => Err(ListingError::ReasonRequired),
+            RequestStatus::Accepted => {
+                self.accepted -= 1;
+                Ok(Withdrawal::Late)
+            }
+            _ => Err(ListingError::AlreadyDecided),
         }
-        Ok(RequestStatus::Withdrawn)
+    }
+
+    /// `close_remaining`: chơi luôn với số người đã nhận, bỏ các chỗ còn trống.
+    pub fn confirm(
+        &mut self,
+        actor: Uuid,
+        close_remaining: bool,
+        now: DateTime<Utc>,
+    ) -> Result<(), ListingError> {
+        self.ensure_host(actor)?;
+        if self.ensure_upcoming(now)? == ListingStatus::Confirmed {
+            return Err(ListingError::Confirmed);
+        }
+        if self.accepted < self.slots {
+            if !close_remaining {
+                return Err(ListingError::NotFull);
+            }
+            if self.accepted == 0 {
+                return Err(ListingError::NoPlayers);
+            }
+            self.slots = self.accepted;
+        }
+        self.status = ListingStatus::Confirmed;
+        Ok(())
     }
 
     pub fn cancel(&mut self, actor: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
         self.ensure_host(actor)?;
         self.ensure_upcoming(now)?;
-        self.cancelled = true;
+        self.status = ListingStatus::Cancelled;
         Ok(())
+    }
+
+    pub fn complete(&mut self, actor: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
+        self.ensure_host(actor)?;
+        match self.status_at(now) {
+            ListingStatus::Confirmed => {}
+            ListingStatus::Cancelled => return Err(ListingError::Cancelled),
+            ListingStatus::Expired => return Err(ListingError::Expired),
+            _ => return Err(ListingError::NotConfirmed),
+        }
+        if now < self.ends_at() {
+            return Err(ListingError::NotFinished);
+        }
+        self.status = ListingStatus::Completed;
+        Ok(())
+    }
+
+    pub fn ensure_editable(&self, actor: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
+        self.ensure_host(actor)?;
+        self.ensure_upcoming(now)?;
+        if self.accepted > 0 {
+            return Err(ListingError::HasPlayers);
+        }
+        self.ensure_open(now)
+    }
+
+    fn ends_at(&self) -> DateTime<Utc> {
+        self.starts_at + Duration::minutes(self.duration_minutes.into())
+    }
+
+    /// Chưa nhận ai thì không có gì để chốt nên không nhắc.
+    pub fn host_reminder(&self, now: DateTime<Utc>) -> Option<HostReminder> {
+        let (reminder, deadline) = match self.status_at(now) {
+            ListingStatus::Open => (HostReminder::StillOpen, self.cutoff),
+            ListingStatus::Matched => (HostReminder::Unconfirmed, self.starts_at),
+            _ => return None,
+        };
+        (self.accepted > 0 && deadline - HOST_REMINDER_LEAD <= now).then_some(reminder)
+    }
+
+    pub fn players_reminder_due(&self, now: DateTime<Utc>, lead: Duration) -> bool {
+        self.status == ListingStatus::Confirmed
+            && now < self.starts_at
+            && self.starts_at - lead <= now
+    }
+
+    pub fn finish_reminder_due(&self, now: DateTime<Utc>) -> bool {
+        self.status == ListingStatus::Confirmed && self.ends_at() <= now
+    }
+
+    /// Ghi nhận việc hết hạn. `false` nghĩa là không có gì thay đổi.
+    pub fn expire(&mut self, now: DateTime<Utc>) -> bool {
+        let status = self.status_at(now);
+        let changed = status != self.status;
+        self.status = status;
+        changed
     }
 }
 
@@ -247,14 +449,25 @@ mod tests {
         DateTime::from_timestamp(1_800_000_000, 0).unwrap()
     }
 
-    fn listing() -> Listing {
+    /// Giờ chơi sau 3 tiếng, hạn chót sau 2 tiếng.
+    fn listing(slots: i32) -> Listing {
         Listing {
             host_id: HOST,
+            status: ListingStatus::Open,
             starts_at: now() + Duration::hours(3),
-            slots: 1,
+            cutoff: now() + Duration::hours(2),
+            duration_minutes: 60,
+            slots,
             accepted: 0,
-            cancelled: false,
         }
+    }
+
+    fn after(hours: i64) -> DateTime<Utc> {
+        now() + Duration::hours(hours)
+    }
+
+    fn accept(game: &mut Listing) {
+        game.accept(HOST, RequestStatus::Pending, now()).unwrap();
     }
 
     fn draft() -> Draft {
@@ -265,12 +478,17 @@ mod tests {
             venue_name: "Sân Tao Đàn".into(),
             district: "Quận 1".into(),
             city: "TP. Hồ Chí Minh".into(),
+            latitude: 10.7752,
+            longitude: 106.6948,
             starts_at: now() + Duration::days(1),
+            cutoff: now() + Duration::days(1),
             duration_minutes: 90,
             level_min: 1,
-            level_max: 2,
+            level_max: 5,
             slots: 2,
             fee_vnd: 60_000,
+            fee_female_vnd: Some(50_000),
+            ball_note: None,
         }
     }
 
@@ -282,57 +500,181 @@ mod tests {
     }
 
     #[test]
-    fn draft_rejects_past_start_and_inverted_levels() {
+    fn draft_rejects_bad_times_levels_and_position() {
         let mut bad = draft();
         bad.starts_at = now();
-        bad.level_min = 3;
+        bad.level_min = 6;
+        bad.latitude = 48.8;
         let fields: Vec<_> = bad.validate(now()).unwrap_err().iter().map(|v| v.field).collect();
-        assert_eq!(fields, ["startsAt", "levelMin"]);
+        assert_eq!(fields, ["latitude", "startsAt", "cutoff", "levelMin"]);
     }
 
     #[test]
-    fn last_slot_can_only_be_taken_once() {
-        let mut game = listing();
-        assert_eq!(game.accept(HOST, RequestStatus::Pending, now()), Ok(RequestStatus::Accepted));
+    fn cutoff_may_equal_start_but_not_pass_it() {
+        let mut late = draft();
+        late.cutoff += Duration::seconds(1);
+        assert_eq!(late.validate(now()).unwrap_err()[0].field, "cutoff");
+    }
+
+    #[test]
+    fn last_slot_can_only_be_taken_once_and_closes_the_listing() {
+        let mut game = listing(1);
+        accept(&mut game);
+        assert_eq!(game.status, ListingStatus::Matched);
         assert_eq!(game.accept(HOST, RequestStatus::Pending, now()), Err(ListingError::Full));
         assert_eq!(game.request(PLAYER, now()), Err(ListingError::Full));
     }
 
     #[test]
-    fn withdrawing_after_acceptance_frees_the_slot() {
-        let mut game = listing();
-        game.accept(HOST, RequestStatus::Pending, now()).unwrap();
-        game.withdraw(RequestStatus::Accepted, now()).unwrap();
-        assert_eq!(game.accepted, 0);
+    fn withdrawing_before_cutoff_reopens_the_slot() {
+        let mut game = listing(1);
+        accept(&mut game);
+        assert_eq!(game.withdraw(RequestStatus::Accepted, false, now()), Ok(Withdrawal::Free));
+        assert_eq!((game.accepted, game.status), (0, ListingStatus::Open));
         assert!(game.request(PLAYER, now()).is_ok());
     }
 
     #[test]
-    fn only_host_decides_and_host_cannot_join() {
-        let mut game = listing();
-        assert_eq!(game.accept(PLAYER, RequestStatus::Pending, now()), Err(ListingError::NotHost));
-        assert_eq!(game.cancel(PLAYER, now()), Err(ListingError::NotHost));
-        assert_eq!(game.request(HOST, now()), Err(ListingError::HostCannotJoin));
-    }
+    fn late_withdrawal_needs_a_reason_and_keeps_the_status() {
+        let mut matched = listing(1);
+        accept(&mut matched);
+        let mut confirmed = matched.clone();
+        confirmed.confirm(HOST, false, now()).unwrap();
 
-    #[test]
-    fn decided_requests_are_final() {
-        let mut game = listing();
-        for status in [RequestStatus::Rejected, RequestStatus::Withdrawn] {
-            assert_eq!(game.accept(HOST, status, now()), Err(ListingError::AlreadyDecided));
-            assert_eq!(game.withdraw(status, now()), Err(ListingError::AlreadyDecided));
+        for (mut game, at) in [(matched, after(2)), (confirmed, now())] {
+            let before = game.status;
+            let accepted = RequestStatus::Accepted;
+            assert_eq!(game.withdraw(accepted, false, at), Err(ListingError::ReasonRequired));
+            assert_eq!(game.withdraw(accepted, true, at), Ok(Withdrawal::Late));
+            assert_eq!((game.accepted, game.status), (0, before));
+            assert!(game.request(PLAYER, at).is_err());
         }
     }
 
     #[test]
-    fn nothing_changes_after_start_or_cancellation() {
-        let mut started = listing();
-        started.starts_at = now();
-        assert_eq!(started.request(PLAYER, now()), Err(ListingError::Started));
-        assert_eq!(started.cancel(HOST, now()), Err(ListingError::Started));
+    fn confirming_needs_every_slot_unless_the_host_closes_the_rest() {
+        let mut game = listing(3);
+        assert_eq!(game.confirm(HOST, true, now()), Err(ListingError::NoPlayers));
+        accept(&mut game);
+        assert_eq!(game.confirm(HOST, false, now()), Err(ListingError::NotFull));
+        assert_eq!(game.confirm(PLAYER, true, now()), Err(ListingError::NotHost));
+        game.confirm(HOST, true, now()).unwrap();
+        assert_eq!((game.slots, game.status), (1, ListingStatus::Confirmed));
+        assert_eq!(game.confirm(HOST, false, now()), Err(ListingError::Confirmed));
+    }
 
-        let mut cancelled = listing();
-        cancelled.cancel(HOST, now()).unwrap();
-        assert_eq!(cancelled.request(PLAYER, now()), Err(ListingError::Cancelled));
+    #[test]
+    fn host_can_close_a_matched_listing_after_a_late_withdrawal() {
+        let mut game = listing(2);
+        accept(&mut game);
+        accept(&mut game);
+        game.withdraw(RequestStatus::Accepted, true, after(2)).unwrap();
+        assert_eq!(game.confirm(HOST, false, after(2)), Err(ListingError::NotFull));
+        assert!(game.confirm(HOST, true, after(2)).is_ok());
+    }
+
+    #[test]
+    fn completion_waits_for_the_match_to_end() {
+        let mut game = listing(1);
+        accept(&mut game);
+        assert_eq!(game.complete(HOST, now()), Err(ListingError::NotConfirmed));
+        game.confirm(HOST, false, now()).unwrap();
+        assert_eq!(game.complete(HOST, after(3)), Err(ListingError::NotFinished));
+        game.complete(HOST, after(4)).unwrap();
+        assert_eq!(game.status, ListingStatus::Completed);
+    }
+
+    #[test]
+    fn open_expires_at_cutoff_and_matched_at_start() {
+        let mut open = listing(2);
+        accept(&mut open);
+        assert!(!open.expire(now()));
+        assert_eq!(open.request(PLAYER, after(2)), Err(ListingError::Expired));
+        assert_eq!(open.confirm(HOST, true, after(2)), Err(ListingError::Expired));
+        assert!(open.expire(after(2)));
+        assert!(!open.expire(after(2)));
+
+        let mut matched = listing(1);
+        accept(&mut matched);
+        assert!(!matched.expire(after(2)));
+        assert_eq!(matched.confirm(HOST, false, after(3)), Err(ListingError::Expired));
+        assert!(matched.expire(after(3)));
+
+        let mut confirmed = listing(1);
+        accept(&mut confirmed);
+        confirmed.confirm(HOST, false, now()).unwrap();
+        assert!(!confirmed.expire(after(9)));
+    }
+
+    #[test]
+    fn host_is_reminded_only_with_someone_to_confirm() {
+        let mut game = listing(2);
+        game.cutoff = after(3);
+        assert_eq!(game.host_reminder(after(1)), None);
+        accept(&mut game);
+        assert_eq!(game.host_reminder(now()), None);
+        assert_eq!(game.host_reminder(after(1)), Some(HostReminder::StillOpen));
+        accept(&mut game);
+        assert_eq!(game.host_reminder(after(1)), Some(HostReminder::Unconfirmed));
+        assert_eq!(game.host_reminder(after(3)), None);
+        game.confirm(HOST, false, now()).unwrap();
+        assert_eq!(game.host_reminder(after(1)), None);
+    }
+
+    #[test]
+    fn match_reminders_follow_the_clock_and_need_confirmation() {
+        let hour = Duration::hours(1);
+        let mut game = listing(1);
+        accept(&mut game);
+        assert!(!game.players_reminder_due(after(2), hour));
+        game.confirm(HOST, false, now()).unwrap();
+        let due = [1, 2, 3].map(|hours| game.players_reminder_due(after(hours), hour));
+        assert_eq!(due, [false, true, false]);
+        assert_eq!([3, 4].map(|hours| game.finish_reminder_due(after(hours))), [false, true]);
+        game.complete(HOST, after(4)).unwrap();
+        assert!(!game.finish_reminder_due(after(5)));
+    }
+
+    #[test]
+    fn only_host_decides_and_host_cannot_join() {
+        let mut game = listing(1);
+        assert_eq!(game.accept(PLAYER, RequestStatus::Pending, now()), Err(ListingError::NotHost));
+        assert_eq!(game.cancel(PLAYER, now()), Err(ListingError::NotHost));
+        assert_eq!(game.ensure_editable(PLAYER, now()), Err(ListingError::NotHost));
+        assert_eq!(game.request(HOST, now()), Err(ListingError::HostCannotJoin));
+    }
+
+    #[test]
+    fn listing_is_editable_only_before_anyone_is_accepted() {
+        let mut game = listing(2);
+        assert!(game.ensure_editable(HOST, now()).is_ok());
+        accept(&mut game);
+        assert_eq!(game.ensure_editable(HOST, now()), Err(ListingError::HasPlayers));
+    }
+
+    #[test]
+    fn decided_requests_are_final() {
+        let mut game = listing(1);
+        for status in [
+            RequestStatus::Rejected,
+            RequestStatus::Withdrawn,
+            RequestStatus::Cancelled,
+            RequestStatus::Expired,
+        ] {
+            assert_eq!(game.accept(HOST, status, now()), Err(ListingError::AlreadyDecided));
+            assert_eq!(game.withdraw(status, true, now()), Err(ListingError::AlreadyDecided));
+        }
+    }
+
+    #[test]
+    fn cancelling_is_final_and_impossible_after_start() {
+        let mut game = listing(1);
+        accept(&mut game);
+        game.confirm(HOST, false, now()).unwrap();
+        assert_eq!(game.clone().cancel(HOST, after(3)), Err(ListingError::Started));
+        game.cancel(HOST, now()).unwrap();
+        assert_eq!(game.cancel(HOST, now()), Err(ListingError::Cancelled));
+        assert_eq!(game.request(PLAYER, now()), Err(ListingError::Cancelled));
+        assert_eq!(game.complete(HOST, after(9)), Err(ListingError::Cancelled));
     }
 }

@@ -42,6 +42,13 @@ impl ApiError {
         Self::new(StatusCode::UNAUTHORIZED, "UNAUTHORIZED", "Bạn cần đăng nhập để tiếp tục.")
     }
 
+    fn bad_request(status: StatusCode) -> Self {
+        if status == StatusCode::PAYLOAD_TOO_LARGE {
+            return Self::new(status, "PAYLOAD_TOO_LARGE", "Nội dung gửi lên quá lớn.");
+        }
+        Self::new(status, "BAD_REQUEST", "Dữ liệu gửi lên không đúng định dạng.")
+    }
+
     pub fn not_found(detail: &'static str) -> Self {
         Self::new(StatusCode::NOT_FOUND, "NOT_FOUND", detail)
     }
@@ -89,6 +96,10 @@ impl From<Vec<Violation>> for ApiError {
 impl From<ListingError> for ApiError {
     fn from(error: ListingError) -> Self {
         let status = match error {
+            // Người dùng sửa được ngay trong form nên trả về như lỗi của ô lý do.
+            ListingError::ReasonRequired => {
+                return Self::field("reason", "Hãy cho chủ kèo biết lý do.");
+            }
             ListingError::NotHost => StatusCode::FORBIDDEN,
             _ => StatusCode::CONFLICT,
         };
@@ -98,6 +109,12 @@ impl From<ListingError> for ApiError {
 
 impl From<sqlx::Error> for ApiError {
     fn from(error: sqlx::Error) -> Self {
+        // Chữ chứa ký tự NUL (22021) hoặc ngày ngoài khoảng của PostgreSQL (22007, 22008) là lỗi của
+        // dữ liệu gửi lên. Bắt ở đây để mọi trường, kể cả trường thêm sau này, đều được bảo vệ.
+        let code = error.as_database_error().and_then(|error| error.code());
+        if matches!(code.as_deref(), Some("22021" | "22007" | "22008")) {
+            return Self::bad_request(StatusCode::BAD_REQUEST);
+        }
         Self::Internal(error.into())
     }
 }
@@ -112,7 +129,7 @@ macro_rules! bad_request_from {
     ($($rejection:ty),+) => {$(
         impl From<$rejection> for ApiError {
             fn from(rejection: $rejection) -> Self {
-                Self::new(rejection.status(), "BAD_REQUEST", "Dữ liệu gửi lên không đúng định dạng.")
+                Self::bad_request(rejection.status())
             }
         }
     )+};

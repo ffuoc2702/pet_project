@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET host_reminded_at = $2 WHERE id = $1 AND host_reminded_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8cad146e40f08ff5b2f58c664ce6b23945d64b6fad3cb73ae3493d6564a3da38"
+}

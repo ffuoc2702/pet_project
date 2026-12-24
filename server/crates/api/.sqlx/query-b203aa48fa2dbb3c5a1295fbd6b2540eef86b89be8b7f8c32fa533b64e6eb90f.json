@@ -1,0 +1,220 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT title, note, contact, venue_name, district, city, latitude, longitude, starts_at,\n                cutoff, duration_minutes, level_min, level_max, slots, fee_vnd,\n                fee_female_vnd, ball_note\n         FROM listings WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "contact",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "contact"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "venue_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "venue_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "district",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "district"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "latitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "latitude"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "longitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "longitude"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "cutoff",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "cutoff"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "duration_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "duration_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "level_min",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "level_min"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "level_max",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "level_max"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "slots",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "slots"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "fee_vnd",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "fee_female_vnd",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_female_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "ball_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "ball_note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b203aa48fa2dbb3c5a1295fbd6b2540eef86b89be8b7f8c32fa533b64e6eb90f"
+}

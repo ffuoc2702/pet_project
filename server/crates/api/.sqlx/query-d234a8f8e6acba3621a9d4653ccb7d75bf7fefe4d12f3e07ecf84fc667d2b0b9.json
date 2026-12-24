@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET finish_reminded_at = $2\n             WHERE id = $1 AND finish_reminded_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d234a8f8e6acba3621a9d4653ccb7d75bf7fefe4d12f3e07ecf84fc667d2b0b9"
+}

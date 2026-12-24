@@ -10,7 +10,7 @@ function RequireUser() {
   const location = useLocation()
   if (!ready) return null
   if (user) return <Outlet />
-  return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 }
 
 function NotFoundPage() {
@@ -18,6 +18,7 @@ function NotFoundPage() {
     <div className="gutter py-12">
       <title>Không tìm thấy trang · Matching Sports</title>
       <EmptyState
+        heading="h1"
         title="Không có trang này"
         action={
           <Button asChild>
@@ -72,6 +73,12 @@ export const router = createBrowserRouter([
             }),
           },
           {
+            path: '/listings/:id/edit',
+            lazy: async () => ({
+              Component: (await import('@/features/listings/edit-page')).EditListingPage,
+            }),
+          },
+          {
             path: '/my-listings',
             lazy: async () => ({
               Component: (await import('@/features/listings/my-listings-page')).MyListingsPage,
@@ -79,6 +86,15 @@ export const router = createBrowserRouter([
           },
         ],
       },
+      // Trang xem component chỉ có khi phát triển; bản build bỏ hẳn nhánh này.
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/dev/components',
+              lazy: async () => ({ Component: (await import('@/components/dev/gallery-page')).GalleryPage }),
+            },
+          ]
+        : []),
       { path: '*', element: <NotFoundPage /> },
     ],
   },

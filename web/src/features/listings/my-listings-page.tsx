@@ -1,88 +1,169 @@
+import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { PageHeader } from '@/components/page-header'
 import { EmptyState, ErrorState } from '@/components/states'
-import { Badge } from '@/components/ui/badge'
+import { ListingStatus, RequestStatus } from '@/components/status'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { Listing } from '@/lib/api'
-import { formatDay } from '@/lib/format'
+import { useNow } from '@/lib/use-now'
+import { endOf } from './actions'
 import { ListingRow, RowSkeletons } from './listing-row'
 import { useMyListings } from './queries'
 
-const requestLabels: Record<string, string> = {
-  pending: 'Chờ duyệt',
-  accepted: 'Đã có chỗ',
-  rejected: 'Bị từ chối',
-  withdrawn: 'Đã rút',
+type Mine = NonNullable<ReturnType<typeof useMyListings>['data']>
+
+const isPast = (listing: Listing, now: Date) =>
+  ['completed', 'cancelled', 'expired'].includes(listing.status) || endOf(listing) <= now
+
+/** Mở lần đầu vào tab đang có việc cần làm: duyệt người, xác nhận hoặc hoàn tất trận. */
+function busyTab(mine: Mine, now: Date): 'joined' | 'hosting' {
+  const todo = mine.hosting.some(
+    (listing) =>
+      listing.pendingRequests > 0 ||
+      listing.status === 'matched' ||
+      (listing.status === 'confirmed' && endOf(listing) <= now),
+  )
+  return todo || mine.joined.length === 0 ? 'hosting' : 'joined'
 }
 
 export function MyListingsPage() {
   const mine = useMyListings()
   return (
-    <div className="gutter py-10">
+    <div className="gutter">
       <title>Kèo của tôi · Matching Sports</title>
-      <h1 className="display text-4xl text-field-title">Kèo của tôi</h1>
-      <div className="mt-8">
-        {mine.isPending ? (
-          <RowSkeletons />
-        ) : mine.isError ? (
-          <ErrorState error={mine.error} retry={() => void mine.refetch()} />
-        ) : mine.data.hosting.length + mine.data.joined.length === 0 ? (
+      <PageHeader
+        title="Kèo của tôi"
+        action={
+          <Button asChild className="max-lg:hidden">
+            <Link to="/listings/new">
+              <Plus aria-hidden="true" />
+              Tạo kèo
+            </Link>
+          </Button>
+        }
+      />
+      {mine.isPending ? (
+        <RowSkeletons />
+      ) : mine.isError ? (
+        <ErrorState error={mine.error} retry={() => void mine.refetch()} />
+      ) : (
+        <Groups mine={mine.data} />
+      )}
+    </div>
+  )
+}
+
+function Groups({ mine }: { mine: Mine }) {
+  const now = useNow()
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const tab = asked === 'joined' || asked === 'hosting' ? asked : busyTab(mine, now)
+  // `toSorted` giữ nguyên thứ tự thời gian trong hai nửa.
+  const hosting = mine.hosting.toSorted(
+    (a, b) => Number(b.pendingRequests > 0) - Number(a.pendingRequests > 0),
+  )
+
+  return (
+    <Tabs value={tab} onValueChange={(next) => setParams({ tab: next }, { replace: true })}>
+      <TabsList>
+        <TabsTrigger value="joined">Tham gia</TabsTrigger>
+        <TabsTrigger value="hosting">Tôi tổ chức</TabsTrigger>
+      </TabsList>
+      <TabsContent value="joined" className="pt-6">
+        {mine.joined.length === 0 ? (
           <EmptyState
-            title="Bạn chưa có kèo nào"
+            title="Bạn chưa xin vào kèo nào"
             action={
               <Button asChild>
                 <Link to="/">Tìm kèo</Link>
               </Button>
             }
           >
-            Kèo bạn tạo hoặc xin vào sẽ nằm ở đây.
+            Kèo bạn xin vào sẽ nằm ở đây, kèm trạng thái duyệt.
           </EmptyState>
         ) : (
-          <>
-            <Group title="Tham gia" empty="Bạn chưa xin vào kèo nào.">
-              {mine.data.joined.map((item) => (
-                <Row key={item.id} listing={item} label={requestLabels[item.requestStatus]} />
-              ))}
-            </Group>
-            <Group title="Tôi tổ chức" empty="Bạn chưa tạo kèo nào.">
-              {mine.data.hosting.map((item) => (
-                <Row key={item.id} listing={item} />
-              ))}
-            </Group>
-          </>
+          <Timeline
+            listings={mine.joined}
+            now={now}
+            badge={(listing) =>
+              listing.requestStatus === 'accepted' ? (
+                <ListingStatus status={listing.status} />
+              ) : (
+                <RequestStatus
+                  status={listing.requestStatus}
+                  label={listing.lateWithdrawn ? 'Đã báo không tới' : undefined}
+                />
+              )
+            }
+          />
         )}
-      </div>
-    </div>
+      </TabsContent>
+      <TabsContent value="hosting" className="pt-6">
+        {hosting.length === 0 ? (
+          <EmptyState
+            title="Bạn chưa tạo kèo nào"
+            action={
+              <Button asChild>
+                <Link to="/listings/new">Tạo kèo</Link>
+              </Button>
+            }
+          >
+            Đặt được sân mà thiếu người? Đăng kèo để người khác xin vào.
+          </EmptyState>
+        ) : (
+          <Timeline
+            listings={hosting}
+            now={now}
+            badge={(listing) => (
+              <>
+                <ListingStatus status={listing.status} />
+                {listing.pendingRequests > 0 && (
+                  <span className="text-sm font-bold text-primary">
+                    {listing.pendingRequests} người đang chờ duyệt
+                  </span>
+                )}
+              </>
+            )}
+          />
+        )}
+      </TabsContent>
+    </Tabs>
   )
 }
 
-function Group({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
+const PAST_SHOWN = 5
+
+function Timeline<T extends Listing>(props: { listings: T[]; now: Date; badge: (listing: T) => ReactNode }) {
+  const { past = [], upcoming = [] } = Object.groupBy(props.listings, (listing) =>
+    isPast(listing, props.now) ? 'past' : 'upcoming',
+  )
+  const rows = (listings: T[]) => (
+    <ul className="-mx-3 divide-y sm:-mx-4">
+      {listings.map((listing) => (
+        <ListingRow key={listing.id} listing={listing} badge={props.badge(listing)} showDay />
+      ))}
+    </ul>
+  )
   return (
-    <section className="mb-12">
-      <h2 className="display border-b-2 border-foreground pb-2 text-2xl">{title}</h2>
-      {children.length > 0 ? (
-        <ul className="-mx-3 divide-y sm:-mx-4">{children}</ul>
-      ) : (
-        <p className="py-6 text-muted-foreground">{empty}</p>
+    <div className="space-y-10">
+      <section>
+        <h2 className="display border-b-2 border-foreground pb-2 text-2xl">Sắp tới</h2>
+        {upcoming.length > 0 ? (
+          rows(upcoming)
+        ) : (
+          <p className="py-5 text-muted-foreground">Chưa có trận nào sắp tới.</p>
+        )}
+      </section>
+      {past.length > 0 && (
+        <details open={past.length <= PAST_SHOWN}>
+          <summary className="min-h-11 cursor-pointer border-b-2 border-foreground pb-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+            <h2 className="display inline text-2xl">Đã qua ({past.length})</h2>
+          </summary>
+          {rows(past)}
+        </details>
       )}
-    </section>
-  )
-}
-
-function Row({ listing, label }: { listing: Listing; label?: string }) {
-  return (
-    <ListingRow
-      listing={listing}
-      badge={
-        <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:justify-end">
-          {listing.cancelled ? (
-            <Badge variant="destructive">Đã hủy</Badge>
-          ) : (
-            label && <Badge variant="secondary">{label}</Badge>
-          )}
-          {formatDay(listing.startsAt)}
-        </span>
-      }
-    />
+    </div>
   )
 }

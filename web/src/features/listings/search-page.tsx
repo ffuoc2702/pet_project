@@ -1,213 +1,289 @@
-import { Search } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { cn } from 'cn'
+import { List, LocateFixed, Map as MapIcon, Search, X } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { ViewSwitch } from '@/components/choice'
 import { Court } from '@/components/court'
+import { PendingButton } from '@/components/form'
 import { EmptyState, ErrorState } from '@/components/states'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PlaceSearch } from '@/features/places/place-search'
+import { useMyLocation } from '@/features/places/use-my-location'
 import type { Listing } from '@/lib/api'
-import { formatDay, levelOptions, type DayFilter } from '@/lib/format'
+import { formatDay, formatDistance } from '@/lib/format'
+import { useSession } from '@/lib/session'
+import { useWideScreen } from '@/lib/use-media'
+import { CompactFilters, WideFilters } from './filter-controls'
+import { RADII, useFilters } from './filters'
 import { ListingRow, RowSkeletons } from './listing-row'
-import { useSearch, useSports, type SearchFilters } from './queries'
+import { MapPanel } from './map-panel'
+import { useMapListings, useSearch, useSports } from './queries'
 
-const days: { value: DayFilter; label: string }[] = [
-  { value: 'today', label: 'Hôm nay' },
-  { value: 'tomorrow', label: 'Ngày mai' },
-  { value: 'weekend', label: 'Cuối tuần' },
-]
+/** Giữ nguyên tham chiếu để bản đồ không dựng lại ghim khi chưa có dữ liệu. */
+const none: Listing[] = []
 
-/** Bộ lọc nằm trên URL: chia sẻ được, và nút Back hoạt động đúng. */
-function useFilters() {
-  const [params, setParams] = useSearchParams()
-  const filters: SearchFilters = {
-    q: params.get('q') ?? undefined,
-    sport: params.get('sport') ?? undefined,
-    day: days.find((day) => day.value === params.get('day'))?.value,
-    level: Number(params.get('level')) || undefined,
-    page: Number(params.get('page')) || 1,
-  }
-  const change = (name: Exclude<keyof SearchFilters, 'page'>, value?: string | number) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        next.delete('page')
-        if (value) next.set(name, String(value))
-        else next.delete(name)
-        return next
-      },
-      { preventScrollReset: true },
-    )
-  const pageLink = (page: number) => {
-    const next = new URLSearchParams(params)
-    next.set('page', String(page))
-    return `?${next}`
-  }
-  const reset = () => setParams({}, { preventScrollReset: true })
-  return { filters, change, pageLink, reset }
-}
+type SearchState = ReturnType<typeof useFilters>
 
 export function SearchPage() {
-  const { filters, change, pageLink, reset } = useFilters()
-  const sports = useSports()
-  const search = useSearch(filters)
-  const filtered = Boolean(filters.q || filters.sport || filters.day || filters.level)
+  const search = useFilters()
+  const wide = useWideScreen()
+  const sports = useSports().data ?? []
+  const results = useSearch(search.filters, search.page)
+  const mapListings = useMapListings(search.filters, wide || search.mapOpen).data?.items ?? none
+  const [hoveredId, setHoveredId] = useState<string>()
+  const [chosenId, setChosenId] = useState<string>()
+  const total = results.data?.total ?? 0
 
   return (
     <>
       <title>Tìm kèo · Matching Sports</title>
-      <section className="overflow-hidden bg-field text-field-foreground">
-        <div className="gutter grid items-center gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:py-14">
-          <div>
-            <h1 className="display text-5xl text-field-title sm:text-6xl">Tìm kèo còn chỗ</h1>
-            <p className="mt-4 max-w-md text-lg">
-              Chọn một buổi, gửi yêu cầu. Chủ kèo nhận là bạn có chỗ trên sân.
-            </p>
-            <form
-              role="search"
-              className="mt-7 flex max-w-lg gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                change('q', String(new FormData(event.currentTarget).get('q')).trim())
-              }}
-            >
-              <Input
-                key={filters.q}
-                name="q"
-                type="search"
-                defaultValue={filters.q}
-                aria-label="Tìm theo sân hoặc khu vực"
-                placeholder="Tên sân, quận, thành phố…"
-                className="h-12 border-transparent"
-              />
-              <Button type="submit" className="h-12">
-                <Search aria-hidden="true" />
-                Tìm
-              </Button>
-            </form>
-          </div>
-          <Court className="-mb-44 w-full max-sm:w-[130%] sm:-mb-24 lg:-my-6 lg:-mr-28 lg:w-[calc(100%+7rem)] lg:-rotate-3" />
-        </div>
-      </section>
-
-      <section className="gutter relative bg-background pt-8" aria-label="Danh sách kèo">
-        <div className="space-y-3">
-          <ChipRow>
-            <ChipGroup
-              label="Môn"
-              value={filters.sport}
-              options={sports.data?.map(({ code, name }) => ({ value: code, label: name })) ?? []}
-              onChange={(value) => change('sport', value)}
-            />
-          </ChipRow>
-          <ChipRow>
-            <ChipGroup
-              label="Ngày"
-              value={filters.day}
-              options={days}
-              onChange={(value) => change('day', value)}
-            />
-            <ChipGroup
-              label="Trình độ"
-              value={filters.level}
-              options={levelOptions}
-              onChange={(value) => change('level', value)}
-            />
-          </ChipRow>
-        </div>
-
-        <div className="mt-8">
-          {search.isPending ? (
-            <RowSkeletons />
-          ) : search.isError ? (
-            <ErrorState error={search.error} retry={() => void search.refetch()} />
-          ) : search.data.items.length === 0 ? (
-            <EmptyState
-              title={filtered ? 'Chưa có kèo nào khớp' : 'Chưa có kèo nào đang mở'}
-              action={
-                <div className="flex flex-wrap justify-center gap-3">
-                  {filtered && (
-                    <Button variant="outline" onClick={reset}>
-                      Bỏ bộ lọc
-                    </Button>
-                  )}
-                  <Button asChild>
-                    <Link to="/listings/new">Tạo kèo</Link>
-                  </Button>
-                </div>
-              }
-            >
-              Bạn có thể tự tạo kèo và chờ người khác xin vào.
-            </EmptyState>
+      <Hero search={search} />
+      <div className="sticky top-0 z-20 border-b bg-background">
+        <div className="gutter">
+          {wide ? (
+            <WideFilters search={search} sports={sports} />
           ) : (
-            <div className={search.isPlaceholderData ? 'opacity-60' : undefined}>
-              <p className="sr-only" role="status">{`${search.data.total} kèo đang mở`}</p>
-              <DayGroups items={search.data.items} />
-              <Pages
-                page={search.data.page}
-                count={Math.ceil(search.data.total / search.data.pageSize)}
-                link={pageLink}
-              />
-            </div>
+            <CompactFilters search={search} sports={sports} resultLabel={`Xem ${total} kèo`} />
           )}
         </div>
-      </section>
+      </div>
+
+      {search.mapOpen && !wide ? (
+        <MapPanel
+          className="relative h-[calc(100dvh-3.75rem-var(--dock))] min-h-96"
+          listings={mapListings}
+          total={total}
+          search={search}
+        />
+      ) : (
+        <div className="gutter grid gap-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
+          <section aria-label="Danh sách kèo" className="min-w-0">
+            <Results search={search} results={results} highlightedId={chosenId} onHighlight={setHoveredId} />
+          </section>
+          {wide && (
+            <MapPanel
+              className="sticky top-[5.75rem] h-[calc(100dvh-7.25rem)] overflow-hidden rounded-lg"
+              listings={mapListings}
+              total={total}
+              search={search}
+              hoveredId={hoveredId}
+              onActiveChange={setChosenId}
+            />
+          )}
+        </div>
+      )}
+
+      {!wide && (
+        <div className="pointer-events-none sticky bottom-[calc(var(--dock)+1rem)] z-20 -mt-15 flex justify-center">
+          <ViewSwitch
+            className="pointer-events-auto"
+            label="Cách xem"
+            value={search.mapOpen ? 'map' : 'list'}
+            options={[
+              { value: 'list', label: 'Danh sách', icon: List },
+              { value: 'map', label: 'Bản đồ', icon: MapIcon },
+            ]}
+            onChange={(view) => search.showMap(view === 'map')}
+          />
+        </div>
+      )}
     </>
   )
 }
 
-function DayGroups({ items }: { items: Listing[] }) {
-  const groups = Object.entries(Object.groupBy(items, (item) => formatDay(item.startsAt)))
-  return groups.map(([day, listings]) => (
-    <section key={day} className="mb-8">
-      <h2 className="border-b-2 border-foreground pb-2 text-lg font-bold first-letter:uppercase">{day}</h2>
-      <ul className="-mx-3 divide-y sm:-mx-4">
-        {listings?.map((listing) => (
-          <ListingRow key={listing.id} listing={listing} />
-        ))}
-      </ul>
+function Hero({ search }: { search: SearchState }) {
+  const guest = useSession((state) => state.ready && !state.user)
+  const wide = useWideScreen()
+  const welcome = wide && guest && search.activeCount === 0
+  return (
+    <section className="overflow-x-clip bg-field text-field-foreground">
+      <div
+        className={cn(
+          'gutter',
+          welcome
+            ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-x-8 gap-y-6 overflow-y-clip py-10'
+            : 'py-5 lg:flex lg:items-start lg:gap-10',
+        )}
+      >
+        <h1 className={cn('sign-title', welcome ? 'self-end text-6xl' : 'shrink-0 text-[2.5rem]')}>
+          Tìm kèo còn chỗ
+        </h1>
+        {welcome && (
+          <Court className="col-start-2 row-span-2 row-start-1 -my-12 -mr-28 w-[calc(100%+7rem)] -rotate-3" />
+        )}
+        <SearchBox search={search} className={welcome ? 'self-start' : 'mt-3 flex-1 lg:mt-1'} />
+      </div>
     </section>
-  ))
+  )
 }
 
-/** Điện thoại: mỗi hàng lọc cuộn ngang để danh sách kèo hiện ra sớm. Màn rộng: xuống dòng. */
-function ChipRow({ children }: { children: ReactNode }) {
+function SearchBox({ search, className }: { search: SearchState; className: string }) {
+  const { filters, change, searchNear } = search
+  const current = filters.q ?? filters.area?.name ?? ''
+  const [text, setText] = useState(current)
+  const [shown, setShown] = useState(current)
+  // URL đổi từ nơi khác (Back, bỏ bộ lọc) thì ô nhập theo URL.
+  if (shown !== current) {
+    setShown(current)
+    setText(current)
+  }
+  const location = useMyLocation(searchNear)
+  const quiet = 'text-field-foreground hover:bg-white/25 hover:text-field-foreground'
+
   return (
-    <div className="-mx-4 flex gap-6 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:gap-y-3 sm:overflow-visible sm:px-0">
-      {children}
+    <div className={className}>
+      <form
+        role="search"
+        className="flex max-w-2xl gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          change({ q: text.trim() })
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <PlaceSearch
+            type="search"
+            enterKeyHint="search"
+            aria-label="Tìm theo sân hoặc khu vực"
+            placeholder="Sân, quận, thành phố…"
+            className="h-12 border-transparent"
+            value={text}
+            onChange={setText}
+            onSearchText={(q) => change({ q })}
+            onPick={(place) =>
+              searchNear({ lat: place.latitude, lng: place.longitude, name: place.name }, { q: undefined })
+            }
+          />
+        </div>
+        <Button type="submit" className="h-12 max-sm:px-4">
+          <Search aria-hidden="true" />
+          <span className="max-sm:sr-only">Tìm</span>
+        </Button>
+      </form>
+      <div className="mt-1 -ml-3 flex flex-wrap items-center">
+        <PendingButton variant="ghost" className={quiet} pending={location.pending} onClick={location.locate}>
+          {!location.pending && <LocateFixed aria-hidden="true" />}
+          Gần tôi
+        </PendingButton>
+        {filters.area && (
+          <Button variant="ghost" className={quiet} onClick={search.clearArea}>
+            <X aria-hidden="true" />
+            Bỏ vị trí
+          </Button>
+        )}
+        <p role="status" className="px-3 text-sm font-medium">
+          {location.problem}
+        </p>
+      </div>
     </div>
   )
 }
 
-function ChipGroup<T extends string | number>(props: {
-  label: string
-  value: T | undefined
-  options: { value: T; label: string }[]
-  onChange: (value: T | undefined) => void
+function Results(props: {
+  search: SearchState
+  results: ReturnType<typeof useSearch>
+  highlightedId?: string
+  onHighlight: (id: string | undefined) => void
 }) {
+  const { search, results } = props
+  const { area } = search.filters
+  if (results.isPending) return <RowSkeletons />
+  if (results.isError) return <ErrorState error={results.error} retry={() => void results.refetch()} />
+  const { items, total, page, pageSize } = results.data
+  if (items.length === 0 && total > 0) {
+    return (
+      <EmptyState
+        title="Hết kèo để xem"
+        action={
+          <Button asChild>
+            <Link to={search.pageLink(1)}>Về trang đầu</Link>
+          </Button>
+        }
+      >
+        Kết quả chỉ có {Math.ceil(total / pageSize)} trang.
+      </EmptyState>
+    )
+  }
+  if (items.length === 0) return <NoResults search={search} />
+
+  const row = (listing: Listing) => (
+    <ListingRow
+      key={listing.id}
+      listing={listing}
+      showDay={area !== undefined}
+      highlighted={listing.id === props.highlightedId}
+      onHighlight={(on) => props.onHighlight(on ? listing.id : undefined)}
+    />
+  )
   return (
-    <div role="group" aria-label={props.label} className="flex shrink-0 gap-2 sm:flex-wrap">
-      {props.options.map((option) => {
-        const active = option.value === props.value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => props.onChange(active ? undefined : option.value)}
-            className="h-11 shrink-0 rounded-md border border-input px-4 text-sm font-medium transition-colors hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-          >
-            {option.label}
-          </button>
-        )
-      })}
+    <div className={results.isPlaceholderData ? 'opacity-60' : undefined}>
+      <p role="status" className="mb-4 text-muted-foreground">
+        {total} kèo{' '}
+        {area ? `trong ${formatDistance(area.radius)} quanh ${area.name ?? 'vị trí đã chọn'}` : 'đang mở'}
+      </p>
+      {area ? (
+        // Đang xếp theo khoảng cách nên không gom theo ngày.
+        <ul className="-mx-3 divide-y sm:-mx-4">{items.map(row)}</ul>
+      ) : (
+        Object.entries(Object.groupBy(items, (item) => formatDay(item.startsAt))).map(([day, listings]) => (
+          <section key={day} className="mb-8">
+            <h2 className="border-b-2 border-foreground pb-2 text-lg font-bold first-letter:uppercase">
+              {day}
+            </h2>
+            <ul className="-mx-3 divide-y sm:-mx-4">{listings?.map(row)}</ul>
+          </section>
+        ))
+      )}
+      <Pages page={page} count={Math.ceil(total / pageSize)} link={search.pageLink} />
     </div>
+  )
+}
+
+function NoResults({ search }: { search: SearchState }) {
+  const { area } = search.filters
+  const wider = area && RADII.find((radius) => radius > area.radius)
+  if (search.activeCount === 0) {
+    return (
+      <EmptyState
+        title="Chưa có kèo nào đang mở"
+        action={
+          <Button asChild>
+            <Link to="/listings/new">Tạo kèo</Link>
+          </Button>
+        }
+      >
+        Bạn có thể tự tạo kèo và chờ người khác xin vào.
+      </EmptyState>
+    )
+  }
+  return (
+    <EmptyState
+      title="Chưa có kèo nào khớp"
+      action={
+        <div className="flex flex-wrap justify-center gap-3">
+          {area && wider && (
+            <Button onClick={() => search.searchNear({ ...area, radius: wider })}>
+              Tìm trong {formatDistance(wider)}
+            </Button>
+          )}
+          <Button variant="outline" onClick={search.reset}>
+            Bỏ bộ lọc
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/listings/new">Tạo kèo</Link>
+          </Button>
+        </div>
+      }
+    >
+      Nới bộ lọc, hoặc tự tạo kèo và chờ người khác xin vào.
+    </EmptyState>
   )
 }
 
 function Pages({ page, count, link }: { page: number; count: number; link: (page: number) => string }) {
   if (count <= 1) return null
   return (
-    <nav aria-label="Phân trang" className="flex items-center justify-center gap-4">
+    <nav aria-label="Phân trang" className="mt-6 flex items-center justify-center gap-4">
       {page > 1 && (
         <Button asChild variant="outline">
           <Link to={link(page - 1)}>Trang trước</Link>

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET players_reminded_at = $2\n             WHERE id = $1 AND players_reminded_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "209cc6f95bc1bec350cb38e98a4e7b7123dac98311ead830fd398ed87cb67a6b"
+}

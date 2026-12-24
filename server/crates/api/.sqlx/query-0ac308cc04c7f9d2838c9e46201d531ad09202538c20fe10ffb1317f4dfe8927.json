@@ -1,0 +1,369 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.host_id, u.display_name AS host_name,\n                  listing_status(l.status, l.cutoff, l.starts_at) AS \"status!: Status\",\n                  s.code AS sport_code, s.name AS sport_name,\n                  f.code AS format_code, f.name AS format_name, f.side_size,\n                  l.title, l.venue_name, l.district, l.city, l.latitude, l.longitude,\n                  distance.meters AS distance_meters,\n                  l.starts_at, l.cutoff, l.duration_minutes,\n                  l.level_min, l.level_max, l.slots, l.accepted, l.fee_vnd,\n                  l.fee_female_vnd, l.fee_type AS \"fee_type: FeeType\",\n                  l.gender AS \"gender: Gender\", l.ball_note, l.court_booked\n           FROM listings l\n           JOIN users u ON u.id = l.host_id\n           JOIN sport_formats f ON f.code = l.format_code\n           JOIN sports s ON s.code = f.sport_code\n           CROSS JOIN LATERAL (SELECT round(ST_Distance(l.location,\n               ST_SetSRID(ST_MakePoint($12, $11), 4326)::geography))::integer AS meters) distance\n           WHERE l.id IN (SELECT * FROM matching_listings(\n               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14))\n           ORDER BY distance.meters,\n                    l.starts_at <= now(),\n                    CASE WHEN l.starts_at <= now() THEN l.starts_at END DESC,\n                    l.starts_at, l.id\n           LIMIT $15 OFFSET $16",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "host_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "host_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "host_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status!: Status",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "sport_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sports",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sport_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sports",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "format_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sport_formats",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "format_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sport_formats",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "side_size",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sport_formats",
+            "name": "side_size"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "venue_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "venue_name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "district",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "district"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "latitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "latitude"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "longitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "longitude"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "distance_meters",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "cutoff",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "cutoff"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "duration_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "duration_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "level_min",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "level_min"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "level_max",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "level_max"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "slots",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "slots"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "accepted",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "accepted"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "fee_vnd",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "fee_female_vnd",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_female_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "fee_type: FeeType",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "fee_type"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "gender: Gender",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "gender"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "ball_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "ball_note"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "court_booked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "court_booked"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Int2",
+        "Text",
+        "Float8",
+        "Float8",
+        "Int4",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "0ac308cc04c7f9d2838c9e46201d531ad09202538c20fe10ffb1317f4dfe8927"
+}
