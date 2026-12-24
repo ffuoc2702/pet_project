@@ -40,6 +40,20 @@ struct Reply {
     cookie: Option<String>,
 }
 
+fn listing_body(change: Value) -> Value {
+    let mut body = json!({
+        "formatCode": "football-5", "title": "Thiếu người đá tối nay", "contact": "Zalo 555",
+        "venueName": "Sân Tao Đàn", "district": "Quận 1", "city": "TP. Hồ Chí Minh",
+        "latitude": 10.7752, "longitude": 106.6948,
+        "startsAt": Utc::now() + Duration::days(1), "durationMinutes": 90,
+        "levelMin": 1, "levelMax": 2, "slots": 1, "feeVnd": 60000
+    });
+    for (key, value) in change.as_object().unwrap() {
+        body[key] = value.clone();
+    }
+    body
+}
+
 impl Api {
     fn new(db: PgPool) -> Self {
         Self::with_config(db, |_| {})
@@ -129,16 +143,7 @@ impl Api {
     }
 
     async fn listing(&self, host: &str, change: Value) -> String {
-        let mut body = json!({
-            "formatCode": "football-5", "title": "Thiếu người đá tối nay", "contact": "Zalo 555",
-            "venueName": "Sân Tao Đàn", "district": "Quận 1", "city": "TP. Hồ Chí Minh",
-            "latitude": 10.7752, "longitude": 106.6948,
-            "startsAt": Utc::now() + Duration::days(1), "durationMinutes": 90,
-            "levelMin": 1, "levelMax": 2, "slots": 1, "feeVnd": 60000
-        });
-        for (key, value) in change.as_object().unwrap() {
-            body[key] = value.clone();
-        }
+        let body = listing_body(change);
         let reply = self.post("/api/listings", Auth::Token(host), body).await;
         assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
         reply.body["id"].as_str().unwrap().to_owned()

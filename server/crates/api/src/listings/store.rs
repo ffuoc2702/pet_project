@@ -202,20 +202,30 @@ pub async fn count(db: &PgPool, filter: &Filter) -> Result<i64, sqlx::Error> {
     .await
 }
 
-/// Khóa dòng người dùng để hai lượt đăng song song không cùng lọt qua hạn mức. Trận đã chơi xong mà chủ kèo
-/// quên bấm hoàn tất thì không tính.
-pub async fn lock_host_and_count_active(
+pub struct HostedCounts {
+    /// Chưa kết thúc. Trận đã chơi xong mà chủ kèo quên bấm hoàn tất thì không tính.
+    pub active: i64,
+    /// Đăng trong 24 giờ qua, kể cả đã hủy.
+    pub last_day: i64,
+}
+
+/// Khóa dòng người dùng để hai lượt đăng song song không cùng lọt qua hạn mức.
+pub async fn lock_host_and_count_listings(
     db: &mut PgConnection,
     host: Uuid,
-) -> Result<i64, sqlx::Error> {
+) -> Result<HostedCounts, sqlx::Error> {
     sqlx::query!("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", host)
         .fetch_one(&mut *db)
         .await?;
-    sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM listings
-           WHERE host_id = $1
-             AND listing_status(status, cutoff, starts_at) IN ('open', 'matched', 'confirmed')
-             AND starts_at + make_interval(mins => duration_minutes) > now()"#,
+    sqlx::query_as!(
+        HostedCounts,
+        r#"SELECT count(*) FILTER (
+                      WHERE listing_status(status, cutoff, starts_at)
+                                IN ('open', 'matched', 'confirmed')
+                        AND starts_at + make_interval(mins => duration_minutes) > now()
+                  ) AS "active!",
+                  count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS "last_day!"
+           FROM listings WHERE host_id = $1"#,
         host
     )
     .fetch_one(db)

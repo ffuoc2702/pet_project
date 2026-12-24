@@ -310,7 +310,8 @@ async fn create(
     }
     .validate(Utc::now())?;
     let mut tx = state.db.begin().await?;
-    ensure_may_create(store::lock_host_and_count_active(&mut tx, host).await?)?;
+    let hosted = store::lock_host_and_count_listings(&mut tx, host).await?;
+    ensure_may_create(hosted.active, hosted.last_day)?;
     let id = store::insert(&mut *tx, host, &body.format_code, draft, options)
         .await?
         .ok_or_else(|| ApiError::field("formatCode", "Hãy chọn môn và thể thức."))?;

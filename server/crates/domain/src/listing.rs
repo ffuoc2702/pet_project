@@ -14,6 +14,9 @@ pub const HOST_REMINDER_LEAD: Duration = Duration::hours(2);
 const MAX_FEE_VND: i32 = 5_000_000;
 /// Kèo chưa kết thúc mà một người được có cùng lúc.
 const MAX_ACTIVE_LISTINGS: i64 = 10;
+/// Kèo một người được đăng trong 24 giờ, tính cả kèo đã hủy: mỗi kèo mới có thể gửi thông báo tới người
+/// theo dõi, nên hủy rồi đăng lại không được là đường để dội tin.
+const MAX_LISTINGS_PER_DAY: i64 = 20;
 /// Số lần một người được xin vào cùng một kèo, tính cả đã rút và bị từ chối.
 const MAX_REQUESTS_PER_LISTING: i64 = 3;
 const MAX_LEVEL: i16 = 5;
@@ -62,6 +65,10 @@ impl Draft {
 
         let mut check = Checker::default();
         check_line(&mut check, &self.title, 5..=80, "title", "Tiêu đề cần từ 5 đến 80 ký tự.");
+        // Hai trường này nằm trong thông báo và email gửi tới người lạ.
+        let no_link = "Không được chứa đường dẫn. Hãy để đường dẫn trong ghi chú.";
+        check.require(!has_link(&self.title), "title", no_link);
+        check.require(!has_link(&self.venue_name), "venueName", no_link);
         check.require(
             self.note.as_deref().is_none_or(|note| text_in(note, 1..=500)),
             "note",
@@ -134,8 +141,20 @@ impl Draft {
     }
 }
 
-pub fn ensure_may_create(active_listings: i64) -> Result<(), ListingError> {
-    if active_listings < MAX_ACTIVE_LISTINGS { Ok(()) } else { Err(ListingError::TooManyListings) }
+fn has_link(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.contains("://") || text.contains("www.")
+}
+
+/// `active` là số kèo chưa kết thúc, `last_day` là số kèo đã đăng trong 24 giờ qua kể cả đã hủy.
+pub fn ensure_may_create(active: i64, last_day: i64) -> Result<(), ListingError> {
+    if last_day >= MAX_LISTINGS_PER_DAY {
+        return Err(ListingError::TooManyToday);
+    }
+    if active >= MAX_ACTIVE_LISTINGS {
+        return Err(ListingError::TooManyListings);
+    }
+    Ok(())
 }
 
 /// Lý do hủy hoặc báo không tới: người khác sẽ đọc nên không được để trống.
@@ -178,6 +197,8 @@ pub enum ListingError {
     AlreadyDecided,
     #[error("Bạn đang có 10 kèo chưa kết thúc. Hãy hoàn tất hoặc hủy bớt trước khi đăng thêm.")]
     TooManyListings,
+    #[error("Bạn đã đăng 20 kèo trong 24 giờ qua, tính cả kèo đã hủy. Hãy thử lại sau.")]
+    TooManyToday,
     #[error("Bạn đã xin vào kèo này 3 lần nên không gửi thêm được nữa.")]
     TooManyRequests,
     #[error("Đã qua hạn rút, hãy cho chủ kèo biết lý do bạn không tới được.")]
@@ -202,6 +223,7 @@ impl ListingError {
             Self::NotFinished => "MATCH_NOT_FINISHED",
             Self::AlreadyDecided => "REQUEST_ALREADY_DECIDED",
             Self::TooManyListings => "LISTING_LIMIT",
+            Self::TooManyToday => "LISTING_DAILY_LIMIT",
             Self::TooManyRequests => "REQUEST_LIMIT",
             Self::ReasonRequired => "REASON_REQUIRED",
         }
@@ -695,11 +717,27 @@ mod tests {
 
     #[test]
     fn listings_and_repeated_requests_are_limited() {
-        assert!(ensure_may_create(9).is_ok());
-        assert_eq!(ensure_may_create(10), Err(ListingError::TooManyListings));
+        assert!(ensure_may_create(9, 19).is_ok());
+        assert_eq!(ensure_may_create(10, 10), Err(ListingError::TooManyListings));
+        assert_eq!(ensure_may_create(0, 20), Err(ListingError::TooManyToday));
         let game = listing(1);
         assert!(game.request(PLAYER, 2, now()).is_ok());
         assert_eq!(game.request(PLAYER, 3, now()), Err(ListingError::TooManyRequests));
+    }
+
+    #[test]
+    fn links_are_only_allowed_in_the_note() {
+        for link in ["https://xau.example", "HTTP://XAU.EXAMPLE", "WwW.xau.example"] {
+            let text = format!("Vào {link} nhé");
+            let mut draft = draft();
+            draft.note = Some(text.clone());
+            assert!(draft.clone().validate(now()).is_ok());
+            draft.title = text.clone();
+            draft.venue_name = text;
+            let errors = draft.validate(now()).unwrap_err();
+            let fields: Vec<_> = errors.iter().map(|error| error.field).collect();
+            assert_eq!(fields, ["title", "venueName"], "{link}");
+        }
     }
 
     #[test]

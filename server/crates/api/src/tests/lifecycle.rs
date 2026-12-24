@@ -252,12 +252,7 @@ async fn active_listings_are_limited_even_in_parallel(db: PgPool) {
     for _ in 0..9 {
         first = api.listing(&host, json!({})).await;
     }
-    let body = json!({
-        "formatCode": "football-5", "title": "Thiếu người đá tối nay", "contact": "Zalo 555",
-        "venueName": "Sân Tao Đàn", "district": "Quận 1", "city": "TP. Hồ Chí Minh",
-        "latitude": 10.7752, "longitude": 106.6948, "startsAt": Utc::now() + Duration::days(1),
-        "durationMinutes": 90, "levelMin": 1, "levelMax": 2, "slots": 1, "feeVnd": 0
-    });
+    let body = listing_body(json!({}));
     let create = || api.post("/api/listings", Auth::Token(&host), body.clone());
     let (a, b, c) = tokio::join!(create(), create(), create());
     let created = [&a, &b, &c].iter().filter(|reply| reply.status == StatusCode::CREATED).count();
@@ -265,6 +260,47 @@ async fn active_listings_are_limited_even_in_parallel(db: PgPool) {
     assert_eq!(create().await.body["code"], "LISTING_LIMIT");
     api.act(&first, "cancel", &host, json!({"reason": "Sân ngập nước"})).await;
     assert_eq!(create().await.status, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn cancelled_listings_still_count_towards_the_daily_limit(db: PgPool) {
+    let api = Api::new(db);
+    let host = api.user("chu").await;
+    for _ in 0..19 {
+        let id = api.listing(&host, json!({})).await;
+        api.act(&id, "cancel", &host, json!({"reason": "Đăng nhầm"})).await;
+    }
+    let body = listing_body(json!({}));
+    let create = || api.post("/api/listings", Auth::Token(&host), body.clone());
+    let (a, b, c) = tokio::join!(create(), create(), create());
+    let replies = [a, b, c];
+    let created = replies.iter().filter(|reply| reply.status == StatusCode::CREATED).count();
+    assert_eq!(created, 1, "{:?}", replies.map(|reply| reply.body));
+    let refused = create().await;
+    assert_eq!(
+        (refused.status, &refused.body["code"]),
+        (StatusCode::CONFLICT, &json!("LISTING_DAILY_LIMIT"))
+    );
+
+    sqlx::query("UPDATE listings SET created_at = now() - interval '25 hours'")
+        .execute(&api.db)
+        .await
+        .unwrap();
+    assert_eq!(create().await.status, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn links_are_refused_in_title_and_venue_when_editing(db: PgPool) {
+    let api = Api::new(db);
+    let host = api.user("chu").await;
+    let id = api.listing(&host, json!({"note": "Bản đồ: https://san.example"})).await;
+    let path = format!("/api/listings/{id}");
+    for field in ["title", "venueName"] {
+        let change = json!({field: "Xem WWW.xau.example"});
+        let reply = api.call(Method::PATCH, &path, Auth::Token(&host), change).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(reply.body["errors"][field].is_string(), "{}", reply.body);
+    }
 }
 
 #[sqlx::test]

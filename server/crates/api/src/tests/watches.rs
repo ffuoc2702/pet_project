@@ -88,7 +88,7 @@ async fn one_listing_is_announced_once_whatever_happens_to_watches(db: PgPool) {
     api.watch(&fan, json!({})).await;
     assert_eq!(api.matches(&fan).await, [id.as_str()]);
 
-    let second = api.listing(&host, json!({})).await;
+    let second = api.listing(&host, json!({"note": "Xem https://ghi-chu.example"})).await;
     let third = api.listing(&host, json!({})).await;
     assert_eq!(api.matches(&fan).await.len(), 3);
     let mail = std::mem::take(&mut *api.mailbox.sent.lock().unwrap());
@@ -97,6 +97,7 @@ async fn one_listing_is_announced_once_whatever_happens_to_watches(db: PgPool) {
     assert!(mail[0].1.contains(&id));
     assert!(mail[1].1.contains(&second) && mail[1].1.contains(&third));
     assert!(!format!("{mail:?}").contains("Zalo 555"));
+    assert!(!format!("{mail:?}").contains("ghi-chu.example"));
 }
 
 #[sqlx::test]

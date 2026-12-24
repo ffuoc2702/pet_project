@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (\n                      WHERE listing_status(status, cutoff, starts_at)\n                                IN ('open', 'matched', 'confirmed')\n                        AND starts_at + make_interval(mins => duration_minutes) > now()\n                  ) AS \"active!\",\n                  count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS \"last_day!\"\n           FROM listings WHERE host_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "active!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_day!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7f3f12a97ec7cd118c4df86d7cb949ae3a82a3f7bea4cf19be8fa77b2df76344"
+}
