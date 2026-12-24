@@ -2,6 +2,16 @@ import { ChevronLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
+/** Trang chỉ có một cột nội dung hẹp: máy tính để tiêu đề ở cột trái, không bỏ trống nửa màn hình. */
+export function SidePage({ header, children }: { header: ReactNode; children: ReactNode }) {
+  return (
+    <div className="gutter lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-x-12">
+      <div className="lg:sticky lg:top-0 lg:h-fit">{header}</div>
+      <div className="min-w-0 lg:pt-10">{children}</div>
+    </div>
+  )
+}
+
 /** Đầu trang làm việc. Đặt trực tiếp trong khung `gutter` của trang. */
 export function PageHeader(props: {
   title: string

@@ -1,4 +1,11 @@
-import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+} from '@playwright/test'
 import { PASSWORD, randomIp, type User } from './api.ts'
 
 export const phone: BrowserContextOptions = { viewport: { width: 360, height: 740 }, hasTouch: true }
@@ -12,11 +19,23 @@ export async function stubMapTiles(page: Page) {
   )
 }
 
+const opened = new Map<BrowserContext, string>()
+
+/** Đóng cửa sổ của các ca trước: hàng chục bản đồ cùng mở sẽ làm các ca sau quá giờ. */
+async function closeFromEarlierTests(current: string) {
+  const stale = [...opened].filter(([, owner]) => owner !== current).map(([context]) => context)
+  stale.forEach((context) => opened.delete(context))
+  await Promise.all(stale.map((context) => context.close()))
+}
+
 /** Mở một trình duyệt riêng, đã đăng nhập sẵn nếu có `user`. */
 export async function openAs(browser: Browser, user?: User, options: BrowserContextOptions = {}) {
   // Đóng vai reverse proxy; mỗi trình duyệt một IP để không dùng chung giới hạn tần suất.
   const extraHTTPHeaders = { 'X-Forwarded-For': randomIp() }
+  const owner = `${test.info().testId}/${test.info().retry}`
+  await closeFromEarlierTests(owner)
   const context = await browser.newContext({ extraHTTPHeaders, ...options })
+  opened.set(context, owner)
   if (user) {
     const [name = '', value = ''] = user.cookie.split('=')
     await context.addCookies([{ name, value, domain: 'localhost', path: '/api/auth', httpOnly: true }])

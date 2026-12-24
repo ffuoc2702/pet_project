@@ -21,6 +21,8 @@
 - Dùng macro `query!` để SQL được kiểm tra lúc biên dịch. Đổi SQL xong chạy
   `cd server/crates/api && cargo sqlx prepare -- --all-targets` và commit `.sqlx`
   (cài bằng `cargo install sqlx-cli --no-default-features --features postgres,rustls`).
+- Hạn chót và giờ chơi phải đúng ngay cả khi worker (`worker.rs`) chưa chạy: API tự tính trạng thái hiệu lực.
+- Liên hệ chỉ trả về khi kèo confirmed hoặc completed và người xem ở trong trận.
 - Migration đã phát hành thì không sửa, chỉ thêm file mới.
 - Không log mật khẩu, mã xác minh, token hoặc nội dung email.
 
@@ -29,6 +31,8 @@
 - Kiểu dữ liệu API sinh từ server. Đổi API xong chạy
   `cd server && cargo run -- openapi > ../web/openapi.json && cd ../web && npm run gen:api`.
 - Dữ liệu từ server nằm trong TanStack Query, bộ lọc nằm trên URL, Zustand chỉ giữ phiên đăng nhập.
+- Giờ luôn nhập và hiển thị theo Asia/Ho_Chi_Minh, không theo múi giờ của máy.
+- Đổi giao diện hoặc luồng xong chạy `npm run e2e`; bộ này dùng database và cổng riêng.
 - Access token chỉ ở trong bộ nhớ, không ghi vào localStorage.
 - Server là nơi kiểm tra dữ liệu; form đưa lỗi về đúng ô bằng `showErrors`.
 

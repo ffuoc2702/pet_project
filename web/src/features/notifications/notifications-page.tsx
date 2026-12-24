@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { PendingButton } from '@/components/form'
 import { NotificationItem } from '@/components/notification-item'
-import { PageHeader } from '@/components/page-header'
+import { PageHeader, SidePage } from '@/components/page-header'
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { formatAgo, startOfDay } from '@/lib/format'
@@ -56,19 +56,22 @@ export function NotificationsPage() {
   const unread = useUnreadCount()
   const readAll = useReadAll()
   return (
-    <div className="gutter">
+    <>
       <title>Thông báo · Matching Sports</title>
-      <div className="max-w-2xl">
-        <PageHeader
-          title="Thông báo"
-          action={
-            unread > 0 && (
-              <Button variant="outline" onClick={() => readAll.mutate()}>
-                Đọc tất cả
-              </Button>
-            )
-          }
-        />
+      <SidePage
+        header={
+          <PageHeader
+            title="Thông báo"
+            action={
+              unread > 0 && (
+                <Button variant="outline" onClick={() => readAll.mutate()}>
+                  Đọc tất cả
+                </Button>
+              )
+            }
+          />
+        }
+      >
         {list.isPending ? (
           <ListSkeleton label="Đang tải thông báo" />
         ) : list.data === undefined ? (
@@ -92,8 +95,8 @@ export function NotificationsPage() {
             )}
           </>
         )}
-      </div>
-    </div>
+      </SidePage>
+    </>
   )
 }
 

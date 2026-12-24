@@ -108,7 +108,7 @@ function Hero({ search }: { search: SearchState }) {
           'gutter',
           welcome
             ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-x-8 gap-y-6 overflow-y-clip py-10'
-            : 'py-5 lg:flex lg:items-start lg:gap-10',
+            : 'py-5 lg:flex lg:items-center lg:gap-10',
         )}
       >
         <h1 className={cn('sign-title', welcome ? 'self-end text-6xl' : 'shrink-0 text-[2.5rem]')}>
@@ -117,7 +117,12 @@ function Hero({ search }: { search: SearchState }) {
         {welcome && (
           <Court className="col-start-2 row-span-2 row-start-1 -my-12 -mr-28 w-[calc(100%+7rem)] -rotate-3" />
         )}
-        <SearchBox search={search} className={welcome ? 'self-start' : 'mt-3 flex-1 lg:mt-1'} />
+        <SearchBox
+          search={search}
+          className={
+            welcome ? 'self-start' : 'mt-3 flex-1 lg:mt-0 lg:flex lg:flex-wrap lg:items-center lg:gap-x-2'
+          }
+        />
       </div>
     </section>
   )
@@ -140,7 +145,7 @@ function SearchBox({ search, className }: { search: SearchState; className: stri
     <div className={className}>
       <form
         role="search"
-        className="flex max-w-2xl gap-2"
+        className="flex min-w-0 flex-1 gap-2 max-lg:max-w-2xl"
         onSubmit={(event) => {
           event.preventDefault()
           change({ q: text.trim() })

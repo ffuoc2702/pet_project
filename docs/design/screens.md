@@ -141,7 +141,7 @@ Bấm "Xin vào kèo" mở `Sheet` có ô lời nhắn, để người dùng kh�
 ### Máy tính
 
 Hai cột `lg:grid-cols-[minmax(0,1fr)_22rem]`. Trái: yêu cầu xin vào (chủ kèo, đặt trên cùng khi
-đang có người chờ), sân kèm bản đồ, thông tin, ghi chú.
+đang có người chờ), bảng thông tin kẻ dòng (trình độ và chi phí đứng đầu, ghi chú ở cuối), sân kèm bản đồ.
 Phải, dính trên: `Slots`, khung hành động, liên hệ, `StatusTimeline`. Bỏ `ActionDock` từ `lg`.
 
 ### Khung hành động theo vai trò
@@ -186,7 +186,7 @@ Trả lời "tôi phải làm gì, và trận tới là trận nào".
 ## 5. Thông báo `/notifications`
 
 - `PageHeader`, bên phải là nút `outline` "Đọc tất cả", ẩn khi không có gì chưa đọc.
-- `NotificationItem`, gom theo "Hôm nay", "Hôm qua", "Trước đó". Khung rộng tối đa `max-w-2xl`.
+- `NotificationItem`, gom theo "Hôm nay", "Hôm qua", "Trước đó". Máy tính dùng `SidePage`: tiêu đề ở cột trái, danh sách ở cột phải.
 - `urgent` chỉ dùng cho: kèo bị hủy, có người báo không tới, kèo hết hạn. Dùng nhiều hơn thì màu đỏ mất nghĩa.
 - Icon theo loại việc: xin vào `UserPlus`, được nhận `Check`, xác nhận trận `CalendarCheck`, nhắc trận `Clock`, hủy `Ban`, theo dõi có
   kèo mới `BellRing`.
@@ -205,7 +205,7 @@ Trả lời "tôi phải làm gì, và trận tới là trận nào".
 
 ## 7. Tài khoản `/account`
 
-Một cột `max-w-2xl`, các mục cách nhau bằng tiêu đề có gạch, không đóng khung từng mục.
+`SidePage` với nội dung `max-w-2xl`, các mục cách nhau bằng tiêu đề có gạch, không đóng khung từng mục.
 
 1. `PlayerJersey` cỡ lớn (`size-20`), tên hiển thị, email chỉ đọc.
 2. Sửa tên hiển thị. Nút "Lưu" chỉ sáng khi có thay đổi.

@@ -2,8 +2,9 @@
 
 Bản kiểm tra: commit `2352554`, chạy trên bản chụp riêng (`git archive`), không lẫn file đang sửa. Mức độ: **cao** là lộ
 thông tin, mất dữ liệu, vượt quyền; **vừa** là chặn hoặc gây hiểu sai một việc chính; **thấp** là còn lại.
-Kiểm lại lúc 23:20 ngày 24/12/2026 trên thư mục làm việc (sau `ceab8d6`): 11 lỗi đã sửa, QA-10 còn một phần, QA-11 chưa chạy thử. QA-01 đến
-QA-09 có ca hồi quy trong `web/e2e`; QA-10, QA-12, QA-13 kiểm bằng tay. Phần mô tả bên dưới là hiện tượng ở bản `2352554`.
+Kiểm lại cuối ngày 24/12/2026 trên bản MVP: QA-01 đến QA-13 và QA-15 đến QA-17 đã sửa; còn mở QA-14, mức thấp.
+QA-01 đến QA-11 có ca hồi quy trong `web/e2e` (riêng phần `?page`, `?level` của QA-10 kiểm bằng tay), QA-12 kiểm bằng tay,
+QA-13 có ca kiểm `h1`, còn cỡ logo kiểm bằng tay. Phần mô tả của QA-01 đến QA-13 là hiện tượng ở bản `2352554`.
 
 | Mã | Mức | Tóm tắt | Phụ trách | Trạng thái |
 |---|---|---|---|---|
@@ -16,10 +17,14 @@ QA-09 có ca hồi quy trong `web/e2e`; QA-10, QA-12, QA-13 kiểm bằng tay. P
 | QA-07 | Thấp | Giờ chơi đổi theo múi giờ của máy | Frontend, BA chốt | Đã sửa |
 | QA-08 | Thấp | Duyệt bằng bàn phím thì mất focus | Frontend | Đã sửa |
 | QA-09 | Thấp | Lỗi 405 và 413 không đúng định dạng Problem | Backend | Đã sửa |
-| QA-10 | Thấp | `/listings/abc` hiện lỗi định dạng kèm "Thử lại" vô ích | Frontend | Còn một phần |
-| QA-11 | Thấp | "Kèo của tôi" cắt ở 50 kèo mà không báo | Backend | Có phân trang trong hợp đồng API, chưa chạy thử |
+| QA-10 | Thấp | `/listings/abc` hiện lỗi định dạng kèm "Thử lại" vô ích | Frontend | Đã sửa |
+| QA-11 | Thấp | "Kèo của tôi" cắt ở 50 kèo mà không báo | Backend, Frontend | Đã sửa |
 | QA-12 | Thấp | Tên hiển thị toàn ký tự vô hình được chấp nhận | Backend | Đã sửa |
 | QA-13 | Thấp | Trang 404 không có tiêu đề cấp 1; logo cao 28px | Designer | Đã sửa |
+| QA-14 | Thấp | Phóng gần ở Trường Sa có lúc không thấy tên quần đảo | Frontend | Mở |
+| QA-15 | Thấp | Ô trình độ cắt chữ "Trung bình yếu", "Trung bình khá" ở 360px | Designer | Đã sửa |
+| QA-16 | Thấp | Chia sẻ mà không chép được thì không có nội dung để chép tay | Frontend | Đã sửa |
+| QA-17 | Thấp | Đăng xuất từ trang cần đăng nhập có lúc sang màn đăng nhập | Frontend | Đã sửa |
 
 ## QA-01 (cao): lộ dữ liệu giữa hai tài khoản trên cùng tab
 
@@ -65,7 +70,6 @@ liên hệ) cũng vậy. `break-words` không thu được độ rộng tối th
 ## QA-06 (vừa): mất nội dung đang nhập
 
 Đang nhập kèo thì phiên hết hạn; bấm "Đăng kèo" thì bị đưa về trang đăng nhập và form mất hết. Trái X-07.
-Chưa có ca tự động.
 
 ## QA-07 (thấp): múi giờ
 
@@ -81,10 +85,37 @@ tới dòng vừa duyệt hoặc yêu cầu kế tiếp.
 
 `PUT /api/listings` trả 405 thân rỗng. Body trên 64KB trả 413 `text/plain`. Các lỗi khác đều là `application/problem+json`.
 
-## QA-10 đến QA-13 (thấp), chưa có ca tự động
+## QA-10 đến QA-13 (thấp)
 
-- **QA-10:** (nay chỉ còn `/listings/abc`; nên hiện như kèo không xem được) `/?page=999` báo "Chưa có kèo nào đang mở" dù có kèo. `/?page=1.5`, `/?level=1.5` và `/listings/abc` hiện "Dữ liệu
+- **QA-10:** `/?page=999` báo "Chưa có kèo nào đang mở" dù có kèo. `/?page=1.5`, `/?level=1.5` và `/listings/abc` hiện "Dữ liệu
   gửi lên không đúng định dạng" kèm nút "Thử lại" không giúp được gì.
 - **QA-11:** tạo 60 kèo, `GET /api/me/listings` trả 50, không có tổng số hay phân trang.
 - **QA-12:** đăng ký với tên gồm ba ký tự `U+200B` trả 204; tên hiện ra trống.
 - **QA-13:** axe báo thiếu `h1` ở trang không tìm thấy. Vùng chạm logo cao 28px, dưới mức 44px của dự án.
+
+## QA-14 (thấp): thiếu nhãn quần đảo khi phóng gần (M-20)
+
+Mở `/?lat=10.38&lng=109.9&radius=50000` ở máy tính, kéo bản đồ sang đông khoảng 3 độ rồi phóng to 2 mức trở lên.
+
+- **Mong đợi:** vùng Trường Sa nằm trong khung nhìn thì luôn thấy "Quần đảo Trường Sa (Việt Nam)".
+- **Thực tế:** có khung chỉ thấy mặt biển hoặc chỉ có tên đảo như "Đảo Trường Sa (Việt Nam)". Từ xa thì luôn đủ nhãn.
+- **Nguyên nhân có thể:** mỗi ô bản đồ đặt một nhãn, mà ô rộng gần bằng khung nhìn nên nhãn có thể rơi ra ngoài khung.
+- Không khung nào có tên nước ngoài hay đường tranh chấp.
+
+## QA-15 (thấp): cắt chữ ở ô trình độ
+
+Trang tạo kèo ở 360px, chọn "Trung bình yếu" và "Trung bình khá": chữ cuối bị cắt mất vài pixel ("yếu", "khá" không trọn), vì
+chữ cần 111px mà ô chỉ còn 108px. Dòng tóm tắt bên dưới vẫn ghi đủ.
+
+## QA-16 (thấp): chia sẻ khi không chép được (C-01)
+
+Trình duyệt không có khay chia sẻ và chặn bộ nhớ tạm: chỉ có câu "Không chép được. Hãy sao chép đường dẫn trên thanh địa chỉ."
+Spec yêu cầu hiện nội dung để chép tay.
+
+## QA-17 (thấp): đăng xuất có lúc sang `/login`
+
+Mở `/account`, bấm "Đăng xuất". Chạy lặp 25 lần thì 7 lần dừng ở `/login` thay vì `/`. Phiên vẫn được đóng đúng.
+
+- **Nguyên nhân có thể:** `use-logout.ts` chờ `navigate('/')` rồi `clearSession()`, nhưng lúc đó React có thể chưa gỡ trang cũ,
+  nên `RequireUser` thấy hết người dùng và chuyển sang `/login`.
+- Ca `account.spec.ts` "đăng xuất từ trang cần đăng nhập…" bắt lỗi này nên sẽ lúc đạt lúc hỏng cho tới khi sửa.

@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { Navigation } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
@@ -8,6 +9,7 @@ import { LevelRange } from '@/components/level-range'
 import { VenueMap } from '@/components/map'
 import { directionsUrl } from '@/components/map/geo'
 import { Notice } from '@/components/notice'
+import { PlayerCard } from '@/components/player'
 import { ShareButton } from '@/components/share-button'
 import { EmptyState, ErrorState } from '@/components/states'
 import { ListingStatus } from '@/components/status'
@@ -112,7 +114,7 @@ function Detail({ listing }: { listing: ListingDetail }) {
   const actionCard = (
     <section aria-label="Việc của bạn" className="space-y-4">
       <Slots accepted={listing.accepted} slots={listing.slots} closed={isClosed(listing.status)} />
-      <p className="font-semibold">{note}</p>
+      <p className="font-semibold text-pretty">{note}</p>
       <div className="flex flex-wrap gap-3 empty:hidden lg:flex-col">
         {wide && primary && <ActionButton action={primary} listing={listing} />}
         {secondary.map((action) => (
@@ -123,33 +125,44 @@ function Detail({ listing }: { listing: ListingDetail }) {
       </div>
     </section>
   )
+  const contact = listing.myRequest === 'accepted' && (
+    <ContactPanel contact={listing.contact} name={listing.hostName} />
+  )
   const progress = (
-    <>
-      {listing.myRequest === 'accepted' && <ContactPanel contact={listing.contact} name={listing.hostName} />}
-      <section>
-        <h2 className="display mb-4 text-2xl">Diễn biến kèo</h2>
-        <StatusTimeline status={listing.status} note={timelineNote(listing)} />
-      </section>
-    </>
+    <section>
+      <h2 className="display mb-4 text-2xl">Diễn biến kèo</h2>
+      <StatusTimeline status={listing.status} note={timelineNote(listing)} />
+    </section>
   )
 
   return (
     <article>
       <title>{`${listing.title} · Matching Sports`}</title>
       <header className="bg-field text-field-foreground">
-        <div className="gutter py-8 lg:py-12">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="font-semibold">
-              {listing.sportName} {listing.formatName.toLowerCase()}
-            </p>
-            <ListingStatus status={listing.status} />
+        <div className="gutter grid gap-x-10 gap-y-5 py-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-end lg:py-12">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="font-semibold">
+                {listing.sportName} {listing.formatName.toLowerCase()}
+              </p>
+              <ListingStatus status={listing.status} className="bg-card text-foreground" />
+            </div>
+            <h1
+              className={cn(
+                'sign-title mt-3 wrap-anywhere sm:text-5xl',
+                listing.title.length > 45 ? 'text-4xl' : 'text-[2.5rem]',
+              )}
+            >
+              {listing.title}
+            </h1>
           </div>
-          <h1 className="sign-title mt-3 max-w-4xl text-[2.5rem] wrap-anywhere sm:text-5xl">
-            {listing.title}
-          </h1>
-          <p className="mt-5 flex flex-wrap items-baseline gap-x-3 text-lg">
-            <span className="display text-4xl tabular-nums">{formatTime(listing.startsAt)}</span>
-            <span className="first-letter:uppercase">{formatDay(listing.startsAt)}</span>
+          <p className="flex flex-wrap items-baseline gap-x-3 text-lg lg:block lg:border-l-2 lg:border-field-title lg:pl-6">
+            <span className="display text-4xl tabular-nums lg:block lg:text-7xl">
+              {formatTime(listing.startsAt)}
+            </span>
+            <span className="font-semibold first-letter:uppercase lg:mt-1 lg:block">
+              {formatDay(listing.startsAt)}
+            </span>
           </p>
         </div>
       </header>
@@ -160,20 +173,16 @@ function Detail({ listing }: { listing: ListingDetail }) {
             <AbsenceNotice key={request.id} request={request} />
           ))}
           {!wide && actionCard}
+          {!wide && contact}
           {listing.isHost && <Requests listing={listing} requests={requests} now={now} />}
-          <Venue listing={listing} />
           <Facts listing={listing} />
-          {listing.note && (
-            <section>
-              <h2 className="display text-2xl">Ghi chú</h2>
-              <p className="mt-3 max-w-prose wrap-anywhere whitespace-pre-line">{listing.note}</p>
-            </section>
-          )}
+          <Venue listing={listing} />
           {!wide && progress}
         </div>
         {wide && (
           <aside className="sticky top-6 h-fit space-y-8">
             <div className="rounded-lg border bg-card p-5">{actionCard}</div>
+            {contact}
             {progress}
           </aside>
         )}
@@ -230,31 +239,44 @@ function Venue({ listing }: { listing: ListingDetail }) {
   )
 }
 
+/** Bảng thông tin kẻ dòng; hai điều quyết định có xin vào hay không đứng đầu. */
 function Facts({ listing }: { listing: ListingDetail }) {
   const gender = formatGender(listing.gender)
   return (
-    <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
-      <Fact label="Trình độ">
-        <LevelRange min={listing.levelMin} max={listing.levelMax} className="mr-2" />
-        {formatLevels(listing.levelMin, listing.levelMax)}
-      </Fact>
-      <Fact label="Chi phí">{formatFee(listing)}</Fact>
-      <Fact label="Thời lượng">{formatDuration(listing.durationMinutes)}</Fact>
-      <Fact label="Hạn nhận người">{formatMoment(listing.cutoff)}</Fact>
-      {gender && <Fact label="Giới tính">{gender}</Fact>}
-      {listing.ballNote && <Fact label="Cầu, bóng">{listing.ballNote}</Fact>}
-      <Fact label="Tình trạng sân">{listing.courtBooked ? 'Đã đặt sân' : 'Chưa đặt sân'}</Fact>
-      <Fact label="Chủ kèo">{listing.hostName}</Fact>
-      {listing.isHost && listing.contact && <Fact label="Liên hệ của bạn">{listing.contact}</Fact>}
-    </dl>
+    <section>
+      <h2 className="display border-b-2 border-foreground pb-2 text-2xl">Thông tin kèo</h2>
+      <dl className="divide-y">
+        <Fact label="Trình độ">
+          <LevelRange min={listing.levelMin} max={listing.levelMax} className="mr-2" />
+          {formatLevels(listing.levelMin, listing.levelMax)}
+        </Fact>
+        <Fact label="Chi phí">{formatFee(listing)}</Fact>
+        {gender && <Fact label="Giới tính">{gender}</Fact>}
+        <Fact label="Thời lượng">{formatDuration(listing.durationMinutes)}</Fact>
+        <Fact label="Hạn nhận người">{formatMoment(listing.cutoff)}</Fact>
+        <Fact label="Tình trạng sân">{listing.courtBooked ? 'Đã đặt sân' : 'Chưa đặt sân'}</Fact>
+        {listing.ballNote && <Fact label="Cầu, bóng">{listing.ballNote}</Fact>}
+        {listing.isHost && listing.contact && <Fact label="Liên hệ của bạn">{listing.contact}</Fact>}
+        {listing.note && (
+          <Fact label="Ghi chú">
+            <span className="block max-w-prose font-normal whitespace-pre-line">{listing.note}</span>
+          </Fact>
+        )}
+      </dl>
+      {!listing.isHost && (
+        <div className="border-t">
+          <PlayerCard name={listing.hostName} role="Chủ kèo" />
+        </div>
+      )}
+    </section>
   )
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold wrap-anywhere">{children}</dd>
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold wrap-anywhere">{children}</dd>
     </div>
   )
 }

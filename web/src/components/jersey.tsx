@@ -23,6 +23,7 @@ const MAX_SHOWN = 10
 export function Slots({ accepted, slots, closed }: { accepted: number; slots: number; closed?: boolean }) {
   const shown = closed ? accepted : slots
   const left = slots - accepted
+  if (closed && accepted === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @xl:justify-end">
       {shown <= MAX_SHOWN && (

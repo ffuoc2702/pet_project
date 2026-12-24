@@ -40,6 +40,8 @@ type ContentProps = {
   badge?: ReactNode
   /** Danh sách không gom theo ngày thì từng hàng phải ghi rõ ngày. */
   showDay?: boolean
+  /** Mỗi phần một dòng, để các kèo cạnh nhau trong khung vuốt ngang cao bằng nhau. */
+  compact?: boolean
 }
 
 type RowProps = ContentProps & {
@@ -69,10 +71,13 @@ export function ListingRow({ listing, highlighted, onHighlight, ...content }: Ro
   )
 }
 
+const ended = (status: Listing['status']) => ['completed', 'cancelled', 'expired'].includes(status)
+
 /** Kèo đã xác nhận hoặc đã đóng không còn mời ai vào chỗ trống. */
 export const isClosed = (status: Listing['status']) => status !== 'open' && status !== 'matched'
 
-export function RowContent({ listing, badge, showDay }: ContentProps & { listing: RowData }) {
+export function RowContent({ listing, badge, showDay, compact }: ContentProps & { listing: RowData }) {
+  const oneLine = compact && 'truncate'
   const facts = [
     `${listing.sportName} ${listing.formatName.toLowerCase()}`,
     formatLevels(listing.levelMin, listing.levelMax),
@@ -87,26 +92,33 @@ export function RowContent({ listing, badge, showDay }: ContentProps & { listing
       )}
       <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4 gap-y-3 @xl:grid-cols-[6.5rem_minmax(0,1fr)_auto] @xl:gap-x-6">
         <div>
-          <p className="display text-3xl text-field-title tabular-nums @xl:text-4xl">
+          <p
+            className={cn(
+              'display text-3xl tabular-nums @xl:text-4xl',
+              ended(listing.status) ? 'text-muted-foreground' : 'text-field-title',
+            )}
+          >
             {formatTime(listing.startsAt)}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">{formatShortDuration(listing.durationMinutes)}</p>
         </div>
         <div>
-          <h3 className="text-lg leading-snug font-semibold wrap-anywhere">{listing.title}</h3>
+          <h3 className={cn('text-lg leading-snug font-semibold wrap-anywhere', oneLine)}>{listing.title}</h3>
           <p className="mt-1 wrap-anywhere">
-            {listing.venueName}
-            {listing.distanceMeters != null && (
-              <span className="font-semibold whitespace-nowrap">
-                {' '}
-                · {formatDistance(listing.distanceMeters)}
-              </span>
-            )}
-            <span className="block text-sm text-muted-foreground">
+            <span className={cn('block', oneLine)}>
+              {listing.venueName}
+              {listing.distanceMeters != null && (
+                <span className="font-semibold whitespace-nowrap">
+                  {' '}
+                  · {formatDistance(listing.distanceMeters)}
+                </span>
+              )}
+            </span>
+            <span className={cn('block text-sm text-muted-foreground', oneLine)}>
               {listing.district}, {listing.city}
             </span>
           </p>
-          <p className="mt-1.5 text-sm text-muted-foreground">{facts.join(' · ')}</p>
+          <p className={cn('mt-1.5 text-sm text-muted-foreground', oneLine)}>{facts.join(' · ')}</p>
         </div>
         <div className="col-start-2 flex flex-wrap items-center gap-3 @xl:col-start-3 @xl:max-w-56 @xl:flex-col @xl:items-end @xl:justify-center">
           <Slots accepted={listing.accepted} slots={listing.slots} closed={isClosed(listing.status)} />

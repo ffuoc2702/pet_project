@@ -265,7 +265,11 @@ function Listings() {
       ),
     },
     { key: 'host', header: 'Chủ kèo', cell: (listing) => listing.hostName },
-    { key: 'time', header: 'Giờ chơi', cell: (listing) => formatMoment(listing.startsAt) },
+    {
+      key: 'time',
+      header: 'Giờ chơi',
+      cell: (listing) => <span className="whitespace-nowrap">{formatMoment(listing.startsAt)}</span>,
+    },
     { key: 'status', header: 'Trạng thái', cell: (listing) => <ListingStatus status={listing.status} /> },
     {
       key: 'actions',
@@ -344,7 +348,11 @@ const auditColumns: Column<AuditEntry>[] = [
     cell: (entry) => <span className="wrap-anywhere">{entry.reason ?? 'Không ghi'}</span>,
   },
   { key: 'actor', header: 'Người thực hiện', cell: (entry) => entry.actorName ?? 'Từ máy chủ' },
-  { key: 'time', header: 'Lúc', cell: (entry) => formatMoment(entry.createdAt) },
+  {
+    key: 'time',
+    header: 'Lúc',
+    cell: (entry) => <span className="whitespace-nowrap">{formatMoment(entry.createdAt)}</span>,
+  },
 ]
 
 function Audit() {

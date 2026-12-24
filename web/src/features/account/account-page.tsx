@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Field, FormError, PendingButton } from '@/components/form'
-import { PageHeader } from '@/components/page-header'
+import { PageHeader, SidePage } from '@/components/page-header'
 import { PlayerJersey } from '@/components/player'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -16,32 +16,31 @@ export function AccountPage() {
   const logout = useLogout()
   if (!user) return null
   return (
-    <div className="gutter">
+    <>
       <title>Tài khoản · Matching Sports</title>
-      <div className="max-w-2xl space-y-10">
-        <div>
-          <PageHeader title="Tài khoản" />
-          <div className="flex items-center gap-5">
-            <PlayerJersey name={user.displayName} className="size-20 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xl font-bold wrap-anywhere">{user.displayName}</p>
-              <p className="wrap-anywhere text-muted-foreground">{user.email}</p>
+      <SidePage header={<PageHeader title="Tài khoản" />}>
+        <div className="max-w-2xl space-y-10">
+          <Section title="Hồ sơ">
+            <div className="mb-6 flex items-center gap-5">
+              <PlayerJersey name={user.displayName} className="size-20 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xl font-bold wrap-anywhere">{user.displayName}</p>
+                <p className="wrap-anywhere text-muted-foreground">{user.email}</p>
+              </div>
             </div>
-          </div>
+            <NameForm key={user.id} user={user} />
+          </Section>
+          <Section title="Email">
+            <EmailSwitch user={user} />
+          </Section>
+          <Section title="Phiên đăng nhập">
+            <PendingButton variant="outline" pending={logout.isPending} onClick={() => logout.mutate()}>
+              Đăng xuất
+            </PendingButton>
+          </Section>
         </div>
-        <Section title="Tên hiển thị">
-          <NameForm key={user.id} user={user} />
-        </Section>
-        <Section title="Email">
-          <EmailSwitch user={user} />
-        </Section>
-        <Section title="Phiên đăng nhập">
-          <PendingButton variant="outline" pending={logout.isPending} onClick={() => logout.mutate()}>
-            Đăng xuất
-          </PendingButton>
-        </Section>
-      </div>
-    </div>
+      </SidePage>
+    </>
   )
 }
 

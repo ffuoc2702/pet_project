@@ -53,22 +53,24 @@ function StatusTag({
   looks,
   status,
   label,
+  className,
 }: {
   looks: Record<string, Look>
   status: string
   label?: string
+  className?: string
 }) {
   const look = looks[status]
   if (!look) return null
   return (
-    <Tag icon={look.icon} className={look.className}>
+    <Tag icon={look.icon} className={cn(look.className, className)}>
       {label ?? look.label}
     </Tag>
   )
 }
 
-/** `label` thay chữ mặc định khi ngữ cảnh khác đi. */
-export function ListingStatus(props: { status: string; label?: string }) {
+/** `label` thay chữ mặc định khi ngữ cảnh khác đi. `className` để đổi nền khi nhãn nằm trên mảng vàng. */
+export function ListingStatus(props: { status: string; label?: string; className?: string }) {
   return <StatusTag looks={listingLooks} {...props} />
 }
 

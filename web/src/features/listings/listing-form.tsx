@@ -24,6 +24,7 @@ import {
   formatDay,
   formatDuration,
   formatFee,
+  formatLevels,
   formatMoment,
   fromInputs,
   genderOptions,
@@ -228,7 +229,7 @@ export function ListingForm({ initial, draftKey, fixedFormat, submitLabel, notic
         </Section>
 
         <Section title="Người chơi">
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-5">
             <Field label="Cần thêm" hint="Số người" error={errors.slots?.message}>
               {(props) => (
                 <Input {...props} {...register('slots', integer('Nhập số người.'))} inputMode="numeric" />
@@ -459,7 +460,7 @@ function LevelFields(props: {
   const [min, max] = useWatch({ control: props.control, name: ['levelMin', 'levelMax'] })
   const options = levelOptions.map(({ value, label }): [string, string] => [String(value), label])
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-3">
+    <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:gap-x-5">
       <Field label="Trình độ từ" error={props.error}>
         {(field) => (
           <Options
@@ -482,7 +483,10 @@ function LevelFields(props: {
           />
         )}
       </Field>
-      <LevelRange min={Number(min)} max={Number(max)} />
+      <p className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground">
+        <LevelRange min={Number(min)} max={Number(max)} />
+        Tìm người chơi {formatLevels(Number(min), Number(max)).toLowerCase()}
+      </p>
     </div>
   )
 }

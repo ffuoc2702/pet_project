@@ -199,6 +199,29 @@
   }
 }
 
+/* MapLibre vẽ nút và dòng nguồn bản đồ trên nền trắng cố định, chói ở giao diện tối. */
+@media (prefers-color-scheme: dark) {
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group {
+    background: var(--popover);
+    & button + button {
+      border-color: var(--border);
+    }
+    & .maplibregl-ctrl-icon {
+      filter: invert(1);
+    }
+  }
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    & a {
+      color: inherit;
+    }
+    & .maplibregl-ctrl-attrib-button {
+      filter: invert(1);
+    }
+  }
+}
+
 /* Chiều cao thanh điều hướng dưới; Shell bật khi thanh này đang hiện. */
 :root {
   --dock: 0px;

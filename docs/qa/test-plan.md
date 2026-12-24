@@ -200,11 +200,16 @@ phạm, xóa tài khoản, D11. Trong MVP chỉ kiểm rằng giao diện không
 | `main-flow.spec.ts` | Tạo kèo có ghim, tìm trên danh sách và bản đồ, xin, nhận, xác nhận, liên hệ, hoàn tất; chốt thiếu người; báo không tới; hủy; hết hạn |
 | `listing-pages.spec.ts` | Lỗi form, giờ Việt Nam, chọn sân, dịch vụ địa điểm hỏng, khôi phục nháp, sửa kèo, 360px, bàn phím |
 | `session.spec.ts` | Đăng ký rồi quay lại trang cũ, quên mật khẩu, đổi tài khoản cùng tab, đăng xuất khi mất mạng |
+| `search.spec.ts` | "Gần tôi" khi được phép, bị từ chối, ở nước ngoài; chia sẻ; nền bản đồ lỗi; đường dẫn kèo sai |
+| `watches.spec.ts` | Theo dõi từ trang tìm, báo kèo khớp, tạm dừng, bật lại, đặt lại ngày, sửa, xóa |
+| `admin.spec.ts` | Khóa, mở khóa, hủy kèo, nhật ký, quyền vào trang, lệnh `grant-admin` |
+| `account.spec.ts` | Đọc thông báo, đổi tên, tắt email, đăng xuất, phân trang "Kèo của tôi" |
+| `accessibility.spec.ts` | axe và tràn ngang ở các trang chính, 360px và 1280px, sáng và tối |
 | `listings.api.spec.ts` | Quyền, truy cập chéo, liên hệ, biên dữ liệu |
 | `auth.api.spec.ts`, `errors.api.spec.ts` | Token giả, cookie, dữ liệu hỏng, định dạng lỗi |
 
 Tranh chấp, giới hạn số kèo và yêu cầu, nội dung thông báo, nhắc hẹn và worker do test của server lo, không lặp lại ở e2e.
-Theo dõi kèo, quản trị, trang thông báo và phần chủ quyền trên bản đồ (M-20, M-21) chưa có ca e2e.
+Phần chủ quyền trên bản đồ (M-20, M-21) phải xem bằng mắt với nền bản đồ thật. Kết quả nghiệm thu: [acceptance.md](acceptance.md).
 
 ## Đề xuất cho CI
 

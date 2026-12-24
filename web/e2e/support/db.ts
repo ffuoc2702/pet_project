@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { DATABASE } from './env.ts'
+import { API_BINARY, CACHE, DATABASE, DATABASE_URL } from './env.ts'
 
 const COMPOSE = fileURLToPath(new URL('../../../compose.yaml', import.meta.url))
 
@@ -22,3 +22,12 @@ export function recreateDatabase() {
 
 /** Dựng trạng thái mà API không cho tạo, ví dụ kèo đã qua giờ chơi. Chỉ chạm database kiểm thử. */
 export const sql = (statement: string) => psql(DATABASE, [statement])
+
+/** Cấp quyền bằng đúng lệnh vận hành, vì cờ quản trị không đặt được qua API. */
+export const grantAdmin = (email: string) =>
+  execFileSync(API_BINARY, ['grant-admin', email], {
+    cwd: CACHE,
+    env: { PATH: process.env.PATH, DATABASE_URL },
+    encoding: 'utf8',
+    stdio: 'pipe',
+  })

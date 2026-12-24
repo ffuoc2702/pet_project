@@ -1,4 +1,3 @@
-import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/page-header'
@@ -36,17 +35,7 @@ export function MyListingsPage() {
   return (
     <div className="gutter">
       <title>Kèo của tôi · Matching Sports</title>
-      <PageHeader
-        title="Kèo của tôi"
-        action={
-          <Button asChild className="max-lg:hidden">
-            <Link to="/listings/new">
-              <Plus aria-hidden="true" />
-              Tạo kèo
-            </Link>
-          </Button>
-        }
-      />
+      <PageHeader title="Kèo của tôi" />
       {mine.isPending ? (
         <RowSkeletons />
       ) : mine.isError ? (

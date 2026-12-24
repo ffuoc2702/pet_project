@@ -21,7 +21,7 @@ export function EmptyState(props: {
         <Jersey filled={false} className="size-10" />
       </span>
       <Heading className="display text-3xl text-field-title">{props.title}</Heading>
-      <p className="max-w-md">{props.children}</p>
+      <p className="max-w-md text-balance">{props.children}</p>
       {props.action && <div className="mt-2">{props.action}</div>}
     </div>
   )

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ConfirmAction } from '@/components/confirm-action'
-import { PageHeader } from '@/components/page-header'
+import { PageHeader, SidePage } from '@/components/page-header'
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -45,18 +45,21 @@ export function WatchesPage() {
     </Button>
   )
   return (
-    <div className="gutter">
+    <>
       <title>Theo dõi · Matching Sports</title>
-      <div className="max-w-3xl">
-        <PageHeader
-          title="Theo dõi"
-          intro={
-            active >= NEAR_LIMIT
-              ? `Đang bật ${active}/${WATCH_LIMIT} theo dõi.`
-              : 'Có kèo mới hợp ý thì bạn được báo ngay.'
-          }
-          action={watches.data && watches.data.length > 0 && create}
-        />
+      <SidePage
+        header={
+          <PageHeader
+            title="Theo dõi"
+            intro={
+              active >= NEAR_LIMIT
+                ? `Đang bật ${active}/${WATCH_LIMIT} theo dõi.`
+                : 'Có kèo mới hợp ý thì bạn được báo ngay.'
+            }
+            action={watches.data && watches.data.length > 0 && create}
+          />
+        }
+      >
         {watches.isPending ? (
           <ListSkeleton label="Đang tải theo dõi" />
         ) : watches.isError ? (
@@ -68,10 +71,10 @@ export function WatchesPage() {
         ) : (
           <Groups watches={watches.data} />
         )}
-      </div>
+      </SidePage>
       {params.has('new') && <CreateDialog params={params} onClose={close} />}
       {editing && <EditDialog key={editing.id} watch={editing} onClose={close} />}
-    </div>
+    </>
   )
 }
 
@@ -106,7 +109,7 @@ function Row({ watch }: { watch: Watch }) {
   const on = toggle.isPending ? toggle.variables.on : watch.status === 'active'
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
-      <div className="min-w-0 flex-1 basis-40">
+      <div className="min-w-0 flex-1 basis-full sm:basis-40">
         <p className="text-lg font-semibold">{name}</p>
         <p className="wrap-anywhere">
           Trong {formatDistance(watch.radius)} quanh {watch.placeName ?? 'vị trí đã chọn'}

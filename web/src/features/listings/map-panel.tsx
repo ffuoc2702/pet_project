@@ -76,6 +76,9 @@ export function MapPanel({ listings, total, search, hoveredId, onActiveChange, c
   )
 }
 
+/** Khi chưa cuộn qua đầu trang, đáy bản đồ còn nằm dưới mép màn hình. */
+const bringIntoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
+
 function Tray(props: {
   listings: Listing[]
   active: string
@@ -92,8 +95,9 @@ function Tray(props: {
 
   return (
     <section
+      ref={bringIntoView}
       aria-label="Kèo đang chọn"
-      className="absolute inset-x-3 bottom-3 rounded-lg bg-popover text-popover-foreground shadow-float max-lg:bottom-20"
+      className="absolute inset-x-3 bottom-3 scroll-mb-4 rounded-lg bg-popover text-popover-foreground shadow-float max-lg:bottom-20"
     >
       <ul
         ref={track}
@@ -110,7 +114,7 @@ function Tray(props: {
               to={`/listings/${listing.id}`}
               className="block rounded-lg p-4 pr-12 outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <RowContent listing={listing} showDay />
+              <RowContent listing={listing} showDay compact />
             </Link>
           </li>
         ))}

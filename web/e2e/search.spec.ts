@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { newListing, newUser } from './support/api.ts'
-import { openAs, overflow, phone } from './support/ui.ts'
+import { openAs, overflow, phone, stubMapTiles } from './support/ui.ts'
 
 const NHATRANG = { latitude: 12.2388, longitude: 109.1967 }
 
@@ -60,9 +60,39 @@ test('chia sẻ kèo: chép đúng nội dung và đường dẫn, không có li
   for (const secret of ['0900', 'Ghi chú riêng', 'Chủ Kín Tiếng']) expect(text).not.toContain(secret)
 })
 
+test('chia sẻ kèo khi không chép tự động được thì hiện nội dung để chép tay', async ({ browser }) => {
+  const id = await newListing(await newUser('Chủ Kèo'), { title: 'Kèo chép tay' })
+  const page = await openAs(browser)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error()) } })
+  })
+  await page.goto(`/listings/${id}`)
+  await page.getByRole('button', { name: 'Chia sẻ' }).click()
+  await expect(page.getByRole('textbox', { name: 'Nội dung chia sẻ' })).toHaveValue(
+    new RegExp(`Kèo chép tay[^]*/listings/${id}`),
+  )
+})
+
 test('đường dẫn kèo sai dạng hiện như kèo không xem được', async ({ browser }) => {
   const page = await openAs(browser)
   await page.goto('/listings/abc')
   await expect(page.getByRole('heading', { name: 'Không xem được kèo này' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Thử lại' })).toBeHidden()
+})
+
+test('nền bản đồ không tải được: có câu báo, thử lại được, danh sách vẫn dùng được', async ({ browser }) => {
+  const id = await newListing(await newUser('Chủ'), { title: 'Kèo không cần bản đồ' })
+  const page = await openAs(browser)
+  await page.context().unroute('https://tiles.openfreemap.org/**')
+  await page.context().route('https://tiles.openfreemap.org/**', (route) => route.abort())
+  await page.goto('/?q=Kèo+không+cần+bản+đồ')
+  await expect(page.getByText('Không tải được bản đồ.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Kèo không cần bản đồ/ })).toHaveAttribute(
+    'href',
+    `/listings/${id}`,
+  )
+  await stubMapTiles(page)
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(page.getByRole('region', { name: 'Bản đồ kèo' })).toBeVisible()
 })

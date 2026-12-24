@@ -13,8 +13,9 @@ export function useLogout() {
   const logout = useMutation({
     mutationFn: () => unwrap(api.POST('/api/auth/logout')),
     onSuccess: async () => {
-      // Rời trang trước, nếu không trang cần đăng nhập sẽ chuyển sang màn đăng nhập.
-      await navigate('/')
+      // Rời trang trước, nếu không trang cần đăng nhập sẽ chuyển sang màn đăng nhập. flushSync để trang cũ
+      // chắc chắn đã gỡ khi phiên bị xóa.
+      await navigate('/', { flushSync: true })
       clearSession()
     },
     onError: (error) =>
