@@ -1,12 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { useId, type ReactNode } from 'react'
+import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { PendingButton } from '@/components/form'
+import { Field, FormError, PendingButton } from '@/components/form'
 import { PageHeader } from '@/components/page-header'
 import { PlayerJersey } from '@/components/player'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useLogout } from '@/features/auth/use-logout'
-import { api, messageOf, unwrap } from '@/lib/api'
+import { api, messageOf, showErrors, unwrap } from '@/lib/api'
 import { useSession, type Me } from '@/lib/session'
 
 export function AccountPage() {
@@ -27,6 +29,9 @@ export function AccountPage() {
             </div>
           </div>
         </div>
+        <Section title="Tên hiển thị">
+          <NameForm key={user.id} user={user} />
+        </Section>
         <Section title="Email">
           <EmailSwitch user={user} />
         </Section>
@@ -49,15 +54,45 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** Trong lúc chờ có thể đã đổi người dùng ở tab khác, nên chỉ ghi khi vẫn là người đó. */
+function updateUser(saved: Me) {
+  if (useSession.getState().user?.id === saved.id) useSession.setState({ user: saved })
+}
+
+function NameForm({ user }: { user: Me }) {
+  const { register, handleSubmit, setError, reset, formState } = useForm({
+    defaultValues: { displayName: user.displayName },
+  })
+  const { errors, isSubmitting, isDirty } = formState
+  const submit = handleSubmit(async (body) => {
+    try {
+      const saved = await unwrap(api.PATCH('/api/me', { body }))
+      updateUser(saved)
+      reset({ displayName: saved.displayName })
+      toast.success('Đã đổi tên.')
+    } catch (error) {
+      showErrors(error, setError, ['displayName'])
+    }
+  })
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <Field label="Tên hiển thị" hint="Tên mọi người gọi bạn trên sân." error={errors.displayName?.message}>
+        {(control) => <Input {...control} {...register('displayName')} autoComplete="nickname" />}
+      </Field>
+      <FormError message={errors.root?.message} />
+      <PendingButton type="submit" pending={isSubmitting} disabled={!isDirty}>
+        Lưu
+      </PendingButton>
+    </form>
+  )
+}
+
 function EmailSwitch({ user }: { user: Me }) {
   const note = useId()
   const save = useMutation({
     mutationFn: (emailNotifications: boolean) =>
       unwrap(api.PATCH('/api/me', { body: { emailNotifications } })),
-    onSuccess: (saved) => {
-      // Trong lúc chờ có thể đã đổi người dùng ở tab khác.
-      if (useSession.getState().user?.id === saved.id) useSession.setState({ user: saved })
-    },
+    onSuccess: updateUser,
     onError: (error) => toast.error(messageOf(error)),
   })
   return (

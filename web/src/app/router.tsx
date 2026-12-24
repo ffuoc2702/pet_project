@@ -1,8 +1,7 @@
-import { createBrowserRouter, Link, Navigate, Outlet, useLocation } from 'react-router'
-import { EmptyState } from '@/components/states'
-import { Button } from '@/components/ui/button'
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router'
 import { useSession } from '@/lib/session'
 import { SearchPage } from '@/features/listings/search-page'
+import { NotFoundPage } from './not-found-page'
 import { Shell } from './shell'
 
 function RequireUser() {
@@ -11,25 +10,6 @@ function RequireUser() {
   if (!ready) return null
   if (user) return <Outlet />
   return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
-}
-
-function NotFoundPage() {
-  return (
-    <div className="gutter py-12">
-      <title>Không tìm thấy trang · Matching Sports</title>
-      <EmptyState
-        heading="h1"
-        title="Không có trang này"
-        action={
-          <Button asChild>
-            <Link to="/">Xem các kèo đang mở</Link>
-          </Button>
-        }
-      >
-        Đường dẫn có thể đã cũ hoặc bị gõ nhầm.
-      </EmptyState>
-    </div>
-  )
 }
 
 /** Trang tìm kèo nằm trong bundle đầu tiên; các trang khác tải khi cần. */
@@ -85,8 +65,16 @@ export const router = createBrowserRouter([
             }),
           },
           {
+            path: '/watches',
+            lazy: async () => ({ Component: (await import('@/features/watches/watches-page')).WatchesPage }),
+          },
+          {
             path: '/account',
             lazy: async () => ({ Component: (await import('@/features/account/account-page')).AccountPage }),
+          },
+          {
+            path: '/admin',
+            lazy: async () => ({ Component: (await import('@/features/admin/admin-page')).AdminPage }),
           },
           {
             path: '/my-listings',

@@ -46,7 +46,9 @@ export function ListingPage() {
     )
   }
   if (listing.isError) {
-    const hidden = listing.error instanceof ApiError && listing.error.code === 'NOT_FOUND'
+    // `BAD_REQUEST` là id trên đường dẫn sai dạng: với người dùng cũng là một kèo không có.
+    const hidden =
+      listing.error instanceof ApiError && ['NOT_FOUND', 'BAD_REQUEST'].includes(listing.error.code)
     return (
       <div className="gutter py-12">
         {hidden ? (
@@ -177,7 +179,11 @@ function Detail({ listing }: { listing: ListingDetail }) {
         )}
         {!wide && primary && (
           <ActionDock>
-            <ActionButton action={primary} listing={listing} className="min-w-0 flex-1 px-3" />
+            <ActionButton
+              action={primary}
+              listing={listing}
+              className="min-w-0 flex-1 shrink px-3 leading-tight text-balance whitespace-normal"
+            />
             {share}
           </ActionDock>
         )}

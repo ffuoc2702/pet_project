@@ -46,7 +46,7 @@ function PlaceAtCenter({ onChange }: Pick<Props, 'onChange'>) {
     <Button
       type="button"
       variant="outline"
-      className="absolute right-3 bottom-3 bg-background shadow-float dark:bg-background"
+      className="absolute top-3 left-3 bg-background shadow-float dark:bg-background"
       onClick={() => {
         const { lat, lng } = map.getCenter()
         onChange({ lat, lng })

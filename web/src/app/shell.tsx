@@ -27,23 +27,20 @@ import { useLogout } from '@/features/auth/use-logout'
 import { useUnreadCount } from '@/features/notifications/queries'
 import { useSession, type Me } from '@/lib/session'
 
-type Destination = { to: string; label: string; icon: LucideIcon; ready: boolean }
+type Destination = { to: string; label: string; icon: LucideIcon }
 
-/** Mọi đích điều hướng. Trang nào có route rồi thì đổi `ready` thành true. */
 const destinations = {
-  search: { to: '/', label: 'Tìm kèo', icon: Search, ready: true },
-  mine: { to: '/my-listings', label: 'Kèo của tôi', icon: CalendarCheck, ready: true },
-  watches: { to: '/watches', label: 'Theo dõi', icon: BellRing, ready: false },
-  notifications: { to: '/notifications', label: 'Thông báo', icon: Bell, ready: true },
-  account: { to: '/account', label: 'Tài khoản', icon: UserRound, ready: true },
-  admin: { to: '/admin', label: 'Quản trị', icon: ShieldCheck, ready: false },
+  search: { to: '/', label: 'Tìm kèo', icon: Search },
+  mine: { to: '/my-listings', label: 'Kèo của tôi', icon: CalendarCheck },
+  watches: { to: '/watches', label: 'Theo dõi', icon: BellRing },
+  notifications: { to: '/notifications', label: 'Thông báo', icon: Bell },
+  account: { to: '/account', label: 'Tài khoản', icon: UserRound },
+  admin: { to: '/admin', label: 'Quản trị', icon: ShieldCheck },
 } satisfies Record<string, Destination>
 
-const topNav: Destination[] = [destinations.search, destinations.mine, destinations.watches].filter(
-  (item) => item.ready,
-)
+const topNav: Destination[] = [destinations.search, destinations.mine, destinations.watches]
 /** Ở điện thoại, thông báo nằm trong tầm ngón cái thay vì trên đầu trang. */
-const bottomNav: Destination[] = [...topNav, destinations.notifications].filter((item) => item.ready)
+const bottomNav: Destination[] = [...topNav, destinations.notifications]
 
 /** Trang có thanh hành động riêng ở đáy cho cả luồng nhập, không cần thanh điều hướng chen vào. */
 const focusedPages = /^\/listings\/(new|[^/]+\/edit)$/
@@ -193,7 +190,7 @@ function GuestActions() {
 function UserActions({ user, unread }: { user: Me; unread: number }) {
   return (
     <>
-      {destinations.notifications.ready && <NotificationBell unread={unread} />}
+      <NotificationBell unread={unread} />
       <AccountMenu user={user} />
     </>
   )
@@ -253,7 +250,7 @@ function AccountMenu({ user }: { user: Me }) {
         <DropdownMenuSeparator />
         <MenuLink item={destinations.account} />
         <MenuLink item={destinations.mine} />
-        {canAdminister(user) && <MenuLink item={destinations.admin} />}
+        {user.isAdmin && <MenuLink item={destinations.admin} />}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut aria-hidden="true" />
@@ -264,12 +261,8 @@ function AccountMenu({ user }: { user: Me }) {
   )
 }
 
-/** Cờ quản trị do `GET /api/me` trả về; server vẫn kiểm tra lại ở mỗi API quản trị. */
-const canAdminister = (user: Me & { isAdmin?: boolean }) => user.isAdmin === true
-
 function MenuLink({ item }: { item: Destination }) {
   const { icon: Icon } = item
-  if (!item.ready) return null
   return (
     <DropdownMenuItem asChild>
       <Link to={item.to}>

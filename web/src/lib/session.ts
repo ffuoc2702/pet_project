@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { create } from 'zustand'
 import type { components } from './api-schema'
 
@@ -39,7 +40,12 @@ async function lockedRefresh(): Promise<void> {
 async function requestRefresh() {
   const response = await fetch('/api/auth/refresh', { method: 'POST' })
   if (response.ok) setSession((await response.json()) as Session)
-  else if (response.status === 401) clearSession()
+  else if (response.status === 401) {
+    // Phiên hết hạn, bị thu hồi hoặc tài khoản bị khóa giữa chừng; lý do cụ thể hiện khi đăng nhập lại.
+    const wasSignedIn = useSession.getState().user !== null
+    clearSession()
+    if (wasSignedIn) toast.warning('Phiên đăng nhập không còn hiệu lực. Hãy đăng nhập lại.')
+  }
 }
 
 let restoring: Promise<void> | null = null

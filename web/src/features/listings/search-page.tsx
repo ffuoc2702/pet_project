@@ -1,10 +1,11 @@
 import { cn } from 'cn'
-import { List, LocateFixed, Map as MapIcon, Search, X } from 'lucide-react'
+import { BellRing, List, LocateFixed, Map as MapIcon, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ViewSwitch } from '@/components/choice'
 import { Court } from '@/components/court'
 import { PendingButton } from '@/components/form'
+import { Pages } from '@/components/pages'
 import { EmptyState, ErrorState } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { PlaceSearch } from '@/features/places/place-search'
@@ -21,6 +22,9 @@ import { useMapListings, useSearch, useSports } from './queries'
 
 /** Giữ nguyên tham chiếu để bản đồ không dựng lại ghim khi chưa có dữ liệu. */
 const none: Listing[] = []
+
+/** Bản đồ cao vừa màn hình dưới thanh lọc, nên cuộn tới đó thì mới thấy trọn. */
+const bringIntoView = (element: HTMLElement | null) => element?.scrollIntoView()
 
 type SearchState = ReturnType<typeof useFilters>
 
@@ -49,12 +53,14 @@ export function SearchPage() {
       </div>
 
       {search.mapOpen && !wide ? (
-        <MapPanel
-          className="relative h-[calc(100dvh-3.75rem-var(--dock))] min-h-96"
-          listings={mapListings}
-          total={total}
-          search={search}
-        />
+        <div ref={bringIntoView} className="scroll-mt-15">
+          <MapPanel
+            className="relative h-[calc(100dvh-3.75rem-var(--dock))] min-h-96"
+            listings={mapListings}
+            total={total}
+            search={search}
+          />
+        </div>
       ) : (
         <div className="gutter grid gap-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
           <section aria-label="Danh sách kèo" className="min-w-0">
@@ -217,10 +223,20 @@ function Results(props: {
   )
   return (
     <div className={results.isPlaceholderData ? 'opacity-60' : undefined}>
-      <p role="status" className="mb-4 text-muted-foreground">
-        {total} kèo{' '}
-        {area ? `trong ${formatDistance(area.radius)} quanh ${area.name ?? 'vị trí đã chọn'}` : 'đang mở'}
-      </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p role="status" className="text-muted-foreground">
+          {total} kèo{' '}
+          {area ? `trong ${formatDistance(area.radius)} quanh ${area.name ?? 'vị trí đã chọn'}` : 'đang mở'}
+        </p>
+        {search.activeCount > 0 && (
+          <Button asChild variant="ghost" className="-mx-3 px-3 text-primary">
+            <Link to={search.watchLink()}>
+              <BellRing aria-hidden="true" />
+              Theo dõi tìm kiếm này
+            </Link>
+          </Button>
+        )}
+      </div>
       {area ? (
         // Đang xếp theo khoảng cách nên không gom theo ngày.
         <ul className="-mx-3 divide-y sm:-mx-4">{items.map(row)}</ul>
@@ -266,6 +282,12 @@ function NoResults({ search }: { search: SearchState }) {
               Tìm trong {formatDistance(wider)}
             </Button>
           )}
+          <Button asChild variant={wider ? 'outline' : 'default'}>
+            <Link to={search.watchLink()}>
+              <BellRing aria-hidden="true" />
+              Theo dõi tìm kiếm này
+            </Link>
+          </Button>
           <Button variant="outline" onClick={search.reset}>
             Bỏ bộ lọc
           </Button>
@@ -275,28 +297,7 @@ function NoResults({ search }: { search: SearchState }) {
         </div>
       }
     >
-      Nới bộ lọc, hoặc tự tạo kèo và chờ người khác xin vào.
+      Nới bộ lọc, bật theo dõi để được báo khi có kèo mới, hoặc tự tạo kèo.
     </EmptyState>
-  )
-}
-
-function Pages({ page, count, link }: { page: number; count: number; link: (page: number) => string }) {
-  if (count <= 1) return null
-  return (
-    <nav aria-label="Phân trang" className="mt-6 flex items-center justify-center gap-4">
-      {page > 1 && (
-        <Button asChild variant="outline">
-          <Link to={link(page - 1)}>Trang trước</Link>
-        </Button>
-      )}
-      <span className="text-sm text-muted-foreground tabular-nums">
-        Trang {page}/{count}
-      </span>
-      {page < count && (
-        <Button asChild variant="outline">
-          <Link to={link(page + 1)}>Trang sau</Link>
-        </Button>
-      )}
-    </nav>
   )
 }

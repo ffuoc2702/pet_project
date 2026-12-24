@@ -6,10 +6,11 @@ import type {
 } from 'maplibre-gl'
 import type { Polygon } from 'geojson'
 
-/** Khung nhìn chỉ gồm Việt Nam và Biển Đông; người dùng không kéo ra ngoài được. */
-export const VIETNAM_BOUNDS: [west: number, south: number, east: number, north: number] = [
-  101, 5.5, 118.5, 24,
-]
+/**
+ * Vùng quanh Việt Nam và Biển Đông; người dùng không kéo ra ngoài được. Cao hơn lãnh thổ một chút để màn hình
+ * dọc của điện thoại thu nhỏ được tới mức thấy cả nước cùng hai quần đảo.
+ */
+export const VIETNAM_BOUNDS: [west: number, south: number, east: number, north: number] = [99, 1, 120.5, 27]
 /** Khung khi xem cả nước: đủ hai đầu đất nước và trọn nhãn hai quần đảo. */
 export const VIETNAM_VIEW: typeof VIETNAM_BOUNDS = [102, 7, 117.8, 23.4]
 export const MIN_ZOOM = 4

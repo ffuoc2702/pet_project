@@ -45,10 +45,11 @@ const icons: Record<string, LucideIcon> = {
   confirm_reminder: Clock,
   finish_reminder: Clock,
   listing_cancelled: Ban,
+  cancelled_by_admin: Ban,
   listing_expired: Ban,
   watch_match: BellRing,
 }
-const urgent = new Set(['listing_cancelled', 'player_cannot_come', 'listing_expired'])
+const urgent = new Set(['listing_cancelled', 'cancelled_by_admin', 'player_cannot_come', 'listing_expired'])
 
 export function NotificationsPage() {
   const list = useNotifications()

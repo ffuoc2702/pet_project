@@ -62,10 +62,10 @@ export const useJoinRequests = (id: string, enabled: boolean) => {
   })
 }
 
-export const useMyListings = () => {
+export const useMyListings = (page: number) => {
   const viewer = useSession((state) => state.user?.id)
   return useQuery({
-    queryKey: ['listings', 'mine', viewer],
-    queryFn: () => unwrap(api.GET('/api/me/listings')),
+    queryKey: ['listings', 'mine', viewer, page],
+    queryFn: () => unwrap(api.GET('/api/me/listings', { params: { query: { page } } })),
   })
 }

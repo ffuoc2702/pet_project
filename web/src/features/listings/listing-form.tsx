@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form'
 import { ActionDock } from '@/components/action-dock'
 import { ChoiceGroup } from '@/components/choice'
@@ -90,7 +89,7 @@ export function ListingForm({ initial, draftKey, fixedFormat, submitLabel, notic
   const sports = useSports()
   const userId = useSession((state) => state.user?.id ?? '')
   const [draft, setDraft] = useState(() => readDraft(userId, draftKey))
-  const [moreOpen, setMoreOpen] = useState(false)
+  const more = useRef<HTMLDivElement>(null)
   const form = useForm<ListingValues>({ defaultValues: { ...initial, ...draft } })
   const { register, control, handleSubmit, setError, setFocus, setValue, getValues } = form
   const { errors, isSubmitting } = form.formState
@@ -106,7 +105,8 @@ export function ListingForm({ initial, draftKey, fixedFormat, submitLabel, notic
 
   /** Ô trong phần gập không nhận focus được, nên mở ra trước. */
   function reveal(names: string[]) {
-    if (optional.some((name) => names.includes(name))) flushSync(() => setMoreOpen(true))
+    const details = more.current?.querySelector('details')
+    if (details && optional.some((name) => names.includes(name))) details.open = true
   }
 
   async function submit(values: ListingValues) {
@@ -130,12 +130,14 @@ export function ListingForm({ initial, draftKey, fixedFormat, submitLabel, notic
       <form
         className="min-w-0 space-y-10"
         noValidate
-        onSubmit={handleSubmit(submit, (invalid) => {
-          const names = Object.keys(invalid)
-          reveal(names)
-          const first = fields.find((name) => names.includes(name))
-          if (first) setFocus(first)
-        })}
+        onSubmit={(event) =>
+          void handleSubmit(submit, (invalid) => {
+            const names = Object.keys(invalid)
+            reveal(names)
+            const first = fields.find((name) => names.includes(name))
+            if (first) setFocus(first)
+          })(event)
+        }
       >
         {notice}
         {draft && (
@@ -261,77 +263,79 @@ export function ListingForm({ initial, draftKey, fixedFormat, submitLabel, notic
               />
             )}
           </Field>
-          <OptionalFields control={control} open={moreOpen}>
-            <Controller
-              control={control}
-              name="feeType"
-              render={({ field }) => (
-                <ChoiceGroup
-                  showLabel
-                  label="Cách tính phí"
-                  value={field.value}
-                  options={[
-                    { value: 'fixed', label: 'Mức cố định' },
-                    { value: 'split', label: 'Chia đều' },
-                  ]}
-                  onChange={(value) => value && field.onChange(value)}
-                />
-              )}
-            />
-            <Field label="Phí cho nữ" hint="Để trống là như nhau" error={errors.feeFemaleVnd?.message}>
-              {(props) => (
-                <Input
-                  {...props}
-                  {...register('feeFemaleVnd', {
-                    validate: (value) =>
-                      /^\d{0,8}$/.test(value.trim()) || 'Nhập số tiền, ví dụ 40000, hoặc để trống.',
-                  })}
-                  inputMode="numeric"
-                />
-              )}
-            </Field>
-            <Controller
-              control={control}
-              name="gender"
-              render={({ field }) => (
-                <ChoiceGroup
-                  showLabel
-                  label="Chỉ tìm"
-                  value={field.value === 'any' ? undefined : field.value}
-                  options={[...genderOptions]}
-                  onChange={(value) => field.onChange(value ?? 'any')}
-                />
-              )}
-            />
-            <Field label="Loại cầu hoặc bóng" error={errors.ballNote?.message}>
-              {(props) => (
-                <Input
-                  {...props}
-                  {...register('ballNote', length(0, 60, 'Loại cầu, bóng tối đa 60 ký tự.'))}
-                  placeholder="Hải Yến S70…"
-                />
-              )}
-            </Field>
-            <Controller
-              control={control}
-              name="courtBooked"
-              render={({ field }) => (
-                <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-semibold">
-                  Đã đặt sân
-                  <Switch checked={field.value} onCheckedChange={field.onChange} ref={field.ref} />
-                </label>
-              )}
-            />
-            <Field label="Ghi chú" error={errors.note?.message}>
-              {(props) => (
-                <Textarea
-                  {...props}
-                  {...register('note', length(0, 500, 'Ghi chú tối đa 500 ký tự.'))}
-                  placeholder="Màu áo, chỗ gửi xe, luật chơi…"
-                />
-              )}
-            </Field>
-          </OptionalFields>
+          <div ref={more}>
+            <OptionalFields control={control}>
+              <Controller
+                control={control}
+                name="feeType"
+                render={({ field }) => (
+                  <ChoiceGroup
+                    showLabel
+                    label="Cách tính phí"
+                    value={field.value}
+                    options={[
+                      { value: 'fixed', label: 'Mức cố định' },
+                      { value: 'split', label: 'Chia đều' },
+                    ]}
+                    onChange={(value) => value && field.onChange(value)}
+                  />
+                )}
+              />
+              <Field label="Phí cho nữ" hint="Để trống là như nhau" error={errors.feeFemaleVnd?.message}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    {...register('feeFemaleVnd', {
+                      validate: (value) =>
+                        /^\d{0,8}$/.test(value.trim()) || 'Nhập số tiền, ví dụ 40000, hoặc để trống.',
+                    })}
+                    inputMode="numeric"
+                  />
+                )}
+              </Field>
+              <Controller
+                control={control}
+                name="gender"
+                render={({ field }) => (
+                  <ChoiceGroup
+                    showLabel
+                    label="Chỉ tìm"
+                    value={field.value === 'any' ? undefined : field.value}
+                    options={[...genderOptions]}
+                    onChange={(value) => field.onChange(value ?? 'any')}
+                  />
+                )}
+              />
+              <Field label="Loại cầu hoặc bóng" error={errors.ballNote?.message}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    {...register('ballNote', length(0, 60, 'Loại cầu, bóng tối đa 60 ký tự.'))}
+                    placeholder="Hải Yến S70…"
+                  />
+                )}
+              </Field>
+              <Controller
+                control={control}
+                name="courtBooked"
+                render={({ field }) => (
+                  <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm font-semibold">
+                    Đã đặt sân
+                    <Switch checked={field.value} onCheckedChange={field.onChange} ref={field.ref} />
+                  </label>
+                )}
+              />
+              <Field label="Ghi chú" error={errors.note?.message}>
+                {(props) => (
+                  <Textarea
+                    {...props}
+                    {...register('note', length(0, 500, 'Ghi chú tối đa 500 ký tự.'))}
+                    placeholder="Màu áo, chỗ gửi xe, luật chơi…"
+                  />
+                )}
+              </Field>
+            </OptionalFields>
+          </div>
         </Section>
 
         <FormError message={errors.root?.message} />
@@ -483,7 +487,7 @@ function LevelFields(props: {
   )
 }
 
-function OptionalFields(props: { control: Control<ListingValues>; open: boolean; children: ReactNode }) {
+function OptionalFields(props: { control: Control<ListingValues>; children: ReactNode }) {
   const [feeType, feeFemaleVnd, gender, ballNote, courtBooked, note] = useWatch({
     control: props.control,
     name: ['feeType', 'feeFemaleVnd', 'gender', 'ballNote', 'courtBooked', 'note'],
@@ -504,7 +508,6 @@ function OptionalFields(props: { control: Control<ListingValues>; open: boolean;
     <MoreFields
       title="Chi tiết thêm"
       summary={entered.join(' · ') || 'Phí nữ, giới tính, loại cầu, đã đặt sân, ghi chú'}
-      open={props.open}
     >
       {props.children}
     </MoreFields>

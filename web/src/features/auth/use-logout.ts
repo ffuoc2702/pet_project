@@ -12,9 +12,10 @@ export function useLogout() {
   const navigate = useNavigate()
   const logout = useMutation({
     mutationFn: () => unwrap(api.POST('/api/auth/logout')),
-    onSuccess: () => {
+    onSuccess: async () => {
+      // Rời trang trước, nếu không trang cần đăng nhập sẽ chuyển sang màn đăng nhập.
+      await navigate('/')
       clearSession()
-      navigate('/')
     },
     onError: (error) =>
       toast.error('Chưa đăng xuất được', {

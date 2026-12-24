@@ -106,6 +106,13 @@ export function useFilters() {
         return next
       }),
     reset: () => update((current) => new URLSearchParams(current.has('view') ? { view: 'map' } : {})),
+    /** Mở form theo dõi với đúng bộ lọc đang dùng; khách đăng nhập xong vẫn quay lại đây. */
+    watchLink: () => {
+      const next = new URLSearchParams(params)
+      for (const name of ['page', 'view']) next.delete(name)
+      next.set('new', '1')
+      return `/watches?${next}`
+    },
     pageLink: (page: number) => {
       const next = new URLSearchParams(params)
       next.set('page', String(page))

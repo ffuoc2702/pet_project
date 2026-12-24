@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/page-header'
+import { Pages } from '@/components/pages'
 import { EmptyState, ErrorState } from '@/components/states'
 import { ListingStatus, RequestStatus } from '@/components/status'
 import { Button } from '@/components/ui/button'
@@ -25,11 +26,13 @@ function busyTab(mine: Mine, now: Date): 'joined' | 'hosting' {
       listing.status === 'matched' ||
       (listing.status === 'confirmed' && endOf(listing) <= now),
   )
-  return todo || mine.joined.length === 0 ? 'hosting' : 'joined'
+  return todo || mine.joinedTotal === 0 ? 'hosting' : 'joined'
 }
 
 export function MyListingsPage() {
-  const mine = useMyListings()
+  const [params] = useSearchParams()
+  const page = Math.max(1, Number.parseInt(params.get('page') ?? '') || 1)
+  const mine = useMyListings(page)
   return (
     <div className="gutter">
       <title>Kèo của tôi · Matching Sports</title>
@@ -65,6 +68,14 @@ function Groups({ mine }: { mine: Mine }) {
     (a, b) => Number(b.pendingRequests > 0) - Number(a.pendingRequests > 0),
   )
 
+  const pages = (of: 'joined' | 'hosting', total: number) => (
+    <Pages
+      page={mine.page}
+      count={Math.ceil(total / mine.pageSize)}
+      link={(page) => `?${new URLSearchParams({ tab: of, page: String(page) })}`}
+    />
+  )
+
   return (
     <Tabs value={tab} onValueChange={(next) => setParams({ tab: next }, { replace: true })}>
       <TabsList>
@@ -72,7 +83,7 @@ function Groups({ mine }: { mine: Mine }) {
         <TabsTrigger value="hosting">Tôi tổ chức</TabsTrigger>
       </TabsList>
       <TabsContent value="joined" className="pt-6">
-        {mine.joined.length === 0 ? (
+        {mine.joinedTotal === 0 ? (
           <EmptyState
             title="Bạn chưa xin vào kèo nào"
             action={
@@ -86,6 +97,7 @@ function Groups({ mine }: { mine: Mine }) {
         ) : (
           <Timeline
             listings={mine.joined}
+            pages={pages('joined', mine.joinedTotal)}
             now={now}
             badge={(listing) =>
               listing.requestStatus === 'accepted' ? (
@@ -101,7 +113,7 @@ function Groups({ mine }: { mine: Mine }) {
         )}
       </TabsContent>
       <TabsContent value="hosting" className="pt-6">
-        {hosting.length === 0 ? (
+        {mine.hostingTotal === 0 ? (
           <EmptyState
             title="Bạn chưa tạo kèo nào"
             action={
@@ -115,6 +127,7 @@ function Groups({ mine }: { mine: Mine }) {
         ) : (
           <Timeline
             listings={hosting}
+            pages={pages('hosting', mine.hostingTotal)}
             now={now}
             badge={(listing) => (
               <>
@@ -135,7 +148,12 @@ function Groups({ mine }: { mine: Mine }) {
 
 const PAST_SHOWN = 5
 
-function Timeline<T extends Listing>(props: { listings: T[]; now: Date; badge: (listing: T) => ReactNode }) {
+function Timeline<T extends Listing>(props: {
+  listings: T[]
+  pages: ReactNode
+  now: Date
+  badge: (listing: T) => ReactNode
+}) {
   const { past = [], upcoming = [] } = Object.groupBy(props.listings, (listing) =>
     isPast(listing, props.now) ? 'past' : 'upcoming',
   )
@@ -164,6 +182,7 @@ function Timeline<T extends Listing>(props: { listings: T[]; now: Date; badge: (
           {rows(past)}
         </details>
       )}
+      {props.pages}
     </div>
   )
 }

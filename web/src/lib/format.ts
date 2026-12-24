@@ -64,6 +64,15 @@ export function formatShortDuration(minutes: number): string {
   return rest === 0 ? `${minutes / 60} giờ` : `${Math.floor(minutes / 60)}g${String(rest).padStart(2, '0')}`
 }
 
+const fullDate = new Intl.DateTimeFormat('vi-VN', {
+  day: 'numeric',
+  month: 'numeric',
+  year: 'numeric',
+  timeZone,
+})
+/** Có năm, cho ngày đã xa: "24/12/2026". */
+export const formatDate = (iso: string) => fullDate.format(new Date(iso))
+
 const dayAndMonth = new Intl.DateTimeFormat('vi-VN', {
   weekday: 'long',
   day: 'numeric',
