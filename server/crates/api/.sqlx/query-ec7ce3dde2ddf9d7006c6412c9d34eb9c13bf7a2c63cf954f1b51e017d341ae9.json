@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT accepted FROM listings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "accepted",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "accepted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec7ce3dde2ddf9d7006c6412c9d34eb9c13bf7a2c63cf954f1b51e017d341ae9"
+}

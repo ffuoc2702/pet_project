@@ -1,55 +1,75 @@
-name: Web and backend checks
+name: CI
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [dev]
 permissions:
   contents: read
+env:
+  DATABASE_URL: postgres://matching:matching@127.0.0.1:5432/matching
+
 jobs:
-  frontend:
+  server:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100 --profile minimal -c rustfmt -c clippy && rustup default 1.100
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: docker compose up -d --wait db
+      - run: cargo fmt --check
+      # Biên dịch bằng .sqlx: hỏng nếu quên chạy `cargo sqlx prepare`.
+      - run: SQLX_OFFLINE=true cargo clippy --all-targets --locked -- -D warnings
+      - run: SQLX_OFFLINE=true cargo test --locked
+      - name: Hợp đồng API trong web phải khớp server
+        run: SQLX_OFFLINE=true cargo run --locked -- openapi | diff - ../web/openapi.json
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 26
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
+      - run: npm run gen:api && git diff --exit-code src/lib/api-schema.d.ts
+      - run: npx prettier --check .
       - run: npm run lint
-      - run: npm run format:check
       - run: npm test
       - run: npm run build
-      - run: npm run browser:install
-      - run: npm run test:e2e
-  backend:
+
+  e2e:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgis/postgis:18-3.6
-        env:
-          POSTGRES_PASSWORD: disposable-ci-password
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      MATCHINGSPORTS_RBAC_TEST_CONNECTION: Host=localhost;Port=5432;Database=matchingsports_rbac_test_ci;Username=postgres;Password=disposable-ci-password
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
+      - uses: Swatinem/rust-cache@v2
         with:
-          dotnet-version: '10.0.x'
-      - run: dotnet restore ./MatchingSports.slnx --locked-mode
-      - run: dotnet build ./MatchingSports.slnx --configuration Release --no-restore
-      - run: bash ./scripts/test.sh --no-build
-      - run: dotnet format ./MatchingSports.slnx --verify-no-changes --no-restore
+          workspaces: server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: docker compose up -d --wait
+      - name: Chạy server
+        working-directory: server
+        run: |
+          cp .env.example .env
+          SQLX_OFFLINE=true cargo build --locked
+          ./target/debug/api &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/api/health
+      - working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e

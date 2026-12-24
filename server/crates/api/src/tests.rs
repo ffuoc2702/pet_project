@@ -1,0 +1,395 @@
+//! Test đi qua HTTP thật của router với PostgreSQL thật; mỗi test có database riêng.
+
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    Router,
+    body::Body,
+    extract::ConnectInfo,
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{Duration, Utc};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    config::Config,
+    http::{self, AppState},
+    mail::Mailer,
+};
+
+type Outbox = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+struct Api {
+    router: Router,
+    db: PgPool,
+    outbox: Outbox,
+}
+
+struct Reply {
+    status: StatusCode,
+    body: Value,
+    cookie: Option<String>,
+}
+
+impl Api {
+    fn new(db: PgPool) -> Self {
+        let outbox = Outbox::default();
+        let config = Config {
+            database_url: String::new(),
+            jwt_secret: "test-secret-test-secret-test-secret".into(),
+            code_pepper: "test-pepper-test-pepper-test-pepper".into(),
+            smtp_url: String::new(),
+            mail_from: String::new(),
+            bind_addr: ([127, 0, 0, 1], 0).into(),
+            cookie_secure: true,
+            trust_proxy: false,
+            web_dist: None,
+        };
+        let state = AppState::new(db.clone(), Mailer::Memory(outbox.clone()), config);
+        Self { router: http::app(state), db, outbox }
+    }
+
+    async fn call(&self, method: Method, path: &str, auth: Auth<'_>, body: Value) -> Reply {
+        let mut request = Request::builder().method(method).uri(path);
+        match auth {
+            Auth::None => {}
+            Auth::Token(token) => {
+                request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            Auth::Cookie(cookie) => request = request.header(header::COOKIE, cookie),
+        }
+        let request = request
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let cookie = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .map(|value| value.to_str().unwrap().to_owned());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        Reply { status, body, cookie }
+    }
+
+    async fn post(&self, path: &str, auth: Auth<'_>, body: Value) -> Reply {
+        self.call(Method::POST, path, auth, body).await
+    }
+
+    async fn get(&self, path: &str, auth: Auth<'_>) -> Reply {
+        self.call(Method::GET, path, auth, Value::Null).await
+    }
+
+    fn last_code(&self) -> String {
+        let outbox = self.outbox.lock().unwrap();
+        let (_, body) = outbox.last().expect("chưa có email nào");
+        body.split("là: ").nth(1).unwrap()[..6].to_owned()
+    }
+
+    /// Đăng ký và xác minh qua API, trả về access token.
+    async fn user(&self, name: &str) -> String {
+        let email = format!("{name}@example.com");
+        let register = json!({"email": email, "password": PASSWORD, "displayName": name});
+        let reply = self.post("/api/auth/register", Auth::None, register).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let verify = json!({"email": email, "code": self.last_code()});
+        let reply = self.post("/api/auth/verify-email", Auth::None, verify).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        reply.body["accessToken"].as_str().unwrap().to_owned()
+    }
+
+    async fn login(&self, password: &str) -> Reply {
+        let body = json!({"email": "an@example.com", "password": password});
+        self.post("/api/auth/login", Auth::None, body).await
+    }
+
+    async fn listing(&self, host: &str, change: Value) -> String {
+        let mut body = json!({
+            "formatCode": "football-5", "title": "Thiếu người đá tối nay", "contact": "Zalo 555",
+            "venueName": "Sân Tao Đàn", "district": "Quận 1", "city": "TP. Hồ Chí Minh",
+            "startsAt": Utc::now() + Duration::days(1), "durationMinutes": 90,
+            "levelMin": 1, "levelMax": 2, "slots": 1, "feeVnd": 60000
+        });
+        for (key, value) in change.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        let reply = self.post("/api/listings", Auth::Token(host), body).await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+        reply.body["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn join(&self, listing: &str, player: &str) -> Reply {
+        let path = format!("/api/listings/{listing}/requests");
+        self.post(&path, Auth::Token(player), json!({"message": "Cho mình đá với"})).await
+    }
+
+    async fn request_ids(&self, listing: &str, host: &str) -> Vec<String> {
+        let reply = self.get(&format!("/api/listings/{listing}/requests"), Auth::Token(host)).await;
+        let ids = reply.body.as_array().unwrap().iter();
+        ids.map(|request| request["id"].as_str().unwrap().to_owned()).collect()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Auth<'a> {
+    None,
+    Token(&'a str),
+    Cookie(&'a str),
+}
+
+const PASSWORD: &str = "mat-khau-rat-dai";
+
+fn cookie_pair(reply: &Reply) -> String {
+    let cookie = reply.cookie.as_deref().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
+
+#[sqlx::test]
+async fn registration_requires_verified_email(db: PgPool) {
+    let api = Api::new(db);
+    let body = json!({"email": "An@Example.com", "password": PASSWORD, "displayName": "An"});
+    assert_eq!(
+        api.post("/api/auth/register", Auth::None, body.clone()).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(api.login(PASSWORD).await.body["code"], "EMAIL_NOT_VERIFIED");
+
+    let duplicate = api.post("/api/auth/register", Auth::None, body).await;
+    assert_eq!(duplicate.body["code"], "EMAIL_TAKEN");
+
+    let verify = json!({"email": "an@example.com", "code": api.last_code()});
+    let session = api.post("/api/auth/verify-email", Auth::None, verify.clone()).await;
+    assert_eq!(session.body["user"]["email"], "an@example.com");
+    let reused = api.post("/api/auth/verify-email", Auth::None, verify).await;
+    assert_eq!(reused.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let token = session.body["accessToken"].as_str().unwrap();
+    assert_eq!(api.get("/api/auth/me", Auth::Token(token)).await.body["displayName"], "An");
+}
+
+#[sqlx::test]
+async fn invalid_registration_lists_every_field(db: PgPool) {
+    let api = Api::new(db);
+    let body = json!({"email": "x", "password": "ngan", "displayName": ""});
+    let reply = api.post("/api/auth/register", Auth::None, body).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.body["errors"].as_object().unwrap().len(), 3);
+}
+
+#[sqlx::test]
+async fn code_dies_after_five_wrong_attempts(db: PgPool) {
+    let api = Api::new(db);
+    let body = json!({"email": "an@example.com", "password": PASSWORD, "displayName": "An"});
+    api.post("/api/auth/register", Auth::None, body).await;
+    for _ in 0..5 {
+        let wrong = json!({"email": "an@example.com", "code": "khong-phai"});
+        api.post("/api/auth/verify-email", Auth::None, wrong).await;
+    }
+    let right = json!({"email": "an@example.com", "code": api.last_code()});
+    let reply = api.post("/api/auth/verify-email", Auth::None, right).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
+async fn five_wrong_passwords_lock_the_account(db: PgPool) {
+    let api = Api::new(db);
+    api.user("an").await;
+    for _ in 0..5 {
+        assert_eq!(api.login("sai-mat-khau").await.status, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(api.login(PASSWORD).await.body["code"], "ACCOUNT_LOCKED");
+}
+
+#[sqlx::test]
+async fn refresh_rotates_and_reuse_revokes_the_family(db: PgPool) {
+    let api = Api::new(db);
+    api.user("an").await;
+    let login = api.login(PASSWORD).await;
+    let set_cookie = login.cookie.as_deref().unwrap();
+    for attribute in ["HttpOnly", "Secure", "SameSite=Strict", "Path=/api/auth"] {
+        assert!(set_cookie.contains(attribute), "{attribute}");
+    }
+
+    let first = cookie_pair(&login);
+    let refreshed = api.post("/api/auth/refresh", Auth::Cookie(&first), json!({})).await;
+    assert_eq!(refreshed.status, StatusCode::OK);
+    let second = cookie_pair(&refreshed);
+    assert_ne!(first, second);
+
+    let stolen = api.post("/api/auth/refresh", Auth::Cookie(&first), json!({})).await;
+    assert_eq!(stolen.status, StatusCode::UNAUTHORIZED);
+    let victim = api.post("/api/auth/refresh", Auth::Cookie(&second), json!({})).await;
+    assert_eq!(victim.status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn logout_kills_the_refresh_token(db: PgPool) {
+    let api = Api::new(db);
+    api.user("an").await;
+    let cookie = cookie_pair(&api.login(PASSWORD).await);
+    api.post("/api/auth/logout", Auth::Cookie(&cookie), json!({})).await;
+    let reply = api.post("/api/auth/refresh", Auth::Cookie(&cookie), json!({})).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn password_reset_replaces_password_and_ends_sessions(db: PgPool) {
+    let api = Api::new(db);
+    api.user("an").await;
+    let cookie = cookie_pair(&api.login(PASSWORD).await);
+
+    let email = json!({"email": "an@example.com"});
+    api.post("/api/auth/forgot-password", Auth::None, email).await;
+    let reset =
+        json!({"email": "an@example.com", "code": api.last_code(), "password": "mat-khau-moi-1"});
+    let reply = api.post("/api/auth/reset-password", Auth::None, reset).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+
+    assert_eq!(api.login(PASSWORD).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(api.login("mat-khau-moi-1").await.status, StatusCode::OK);
+    let old = api.post("/api/auth/refresh", Auth::Cookie(&cookie), json!({})).await;
+    assert_eq!(old.status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn unknown_email_is_not_revealed_by_recovery(db: PgPool) {
+    let api = Api::new(db);
+    let email = json!({"email": "la@example.com"});
+    for path in ["/api/auth/forgot-password", "/api/auth/resend-code"] {
+        let reply = api.post(path, Auth::None, email.clone()).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    }
+    assert!(api.outbox.lock().unwrap().is_empty());
+}
+
+#[sqlx::test]
+async fn auth_endpoints_are_rate_limited(db: PgPool) {
+    let api = Api::new(db);
+    let mut last = StatusCode::OK;
+    for _ in 0..25 {
+        let email = json!({"email": "la@example.com"});
+        last = api.post("/api/auth/resend-code", Auth::None, email).await.status;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(api.get("/api/sports", Auth::None).await.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn contact_is_hidden_until_accepted(db: PgPool) {
+    let api = Api::new(db);
+    let (host, player) = (api.user("chu").await, api.user("khach").await);
+    let id = api.listing(&host, json!({})).await;
+    let path = format!("/api/listings/{id}");
+
+    assert_eq!(api.get(&path, Auth::None).await.body["contact"], Value::Null);
+    assert_eq!(api.get(&path, Auth::Token(&host)).await.body["contact"], "Zalo 555");
+    assert_eq!(api.join(&id, &player).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(api.join(&id, &player).await.body["code"], "ALREADY_REQUESTED");
+    let pending = api.get(&path, Auth::Token(&player)).await.body;
+    assert_eq!((&pending["contact"], &pending["myRequest"]), (&Value::Null, &json!("pending")));
+
+    let request = &api.request_ids(&id, &host).await[0];
+    let accept = format!("{path}/requests/{request}/accept");
+    assert_eq!(
+        api.post(&accept, Auth::Token(&player), json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api.post(&accept, Auth::Token(&host), json!({})).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(api.get(&path, Auth::Token(&player)).await.body["contact"], "Zalo 555");
+
+    let mine = api.get("/api/me/listings", Auth::Token(&player)).await.body;
+    assert_eq!(mine["joined"][0]["requestStatus"], "accepted");
+}
+
+#[sqlx::test]
+async fn concurrent_accepts_never_overfill(db: PgPool) {
+    let api = Api::new(db);
+    let host = api.user("chu").await;
+    let id = api.listing(&host, json!({"slots": 1})).await;
+    for name in ["mot", "hai", "ba"] {
+        let player = api.user(name).await;
+        api.join(&id, &player).await;
+    }
+    let requests = api.request_ids(&id, &host).await;
+    let paths: Vec<_> =
+        requests.iter().map(|r| format!("/api/listings/{id}/requests/{r}/accept")).collect();
+    let accept = |i: usize| api.post(&paths[i], Auth::Token(&host), json!({}));
+    let (a, b, c) = tokio::join!(accept(0), accept(1), accept(2));
+
+    let accepted = [a, b, c].iter().filter(|r| r.status == StatusCode::NO_CONTENT).count();
+    assert_eq!(accepted, 1);
+    let stored = sqlx::query_scalar!("SELECT accepted FROM listings").fetch_one(&api.db).await;
+    assert_eq!(stored.unwrap(), 1);
+}
+
+#[sqlx::test]
+async fn withdrawing_reopens_the_slot(db: PgPool) {
+    let api = Api::new(db);
+    let (host, player) = (api.user("chu").await, api.user("khach").await);
+    let id = api.listing(&host, json!({})).await;
+    api.join(&id, &player).await;
+    let request = &api.request_ids(&id, &host).await[0];
+    api.post(
+        &format!("/api/listings/{id}/requests/{request}/accept"),
+        Auth::Token(&host),
+        json!({}),
+    )
+    .await;
+    assert_eq!(api.get("/api/listings", Auth::None).await.body["total"], 0);
+
+    let withdraw = format!("/api/listings/{id}/requests/withdraw");
+    let reply = api.post(&withdraw, Auth::Token(&player), json!({})).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert_eq!(api.get("/api/listings", Auth::None).await.body["total"], 1);
+    assert_eq!(api.join(&id, &player).await.status, StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test]
+async fn search_filters_and_hides_closed_listings(db: PgPool) {
+    let api = Api::new(db);
+    let host = api.user("chu").await;
+    api.listing(&host, json!({})).await;
+    api.listing(
+        &host,
+        json!({"formatCode": "badminton-doubles", "district": "Cầu Giấy",
+        "city": "Hà Nội", "levelMin": 3, "levelMax": 3}),
+    )
+    .await;
+    let cancelled = api.listing(&host, json!({"title": "Kèo sẽ bị hủy"})).await;
+    api.post(&format!("/api/listings/{cancelled}/cancel"), Auth::Token(&host), json!({})).await;
+
+    for (query, total) in [
+        ("", 2),
+        ("?sport=football", 1),
+        ("?q=c%E1%BA%A7u%20gi%E1%BA%A5y", 1),
+        ("?q=%25", 0),
+        ("?level=2", 1),
+        ("?to=2020-01-01T00:00:00Z", 0),
+    ] {
+        let reply = api.get(&format!("/api/listings{query}"), Auth::None).await;
+        assert_eq!(reply.body["total"], total, "{query}");
+        assert_eq!(reply.body["items"].as_array().unwrap().len(), total, "{query}");
+    }
+}
+
+#[sqlx::test]
+async fn errors_are_problem_json(db: PgPool) {
+    let api = Api::new(db);
+    let unknown_format = json!({"title": 1});
+    let reply = api.post("/api/listings", Auth::None, json!({})).await;
+    assert_eq!(reply.body["code"], "UNAUTHORIZED");
+    let token = api.user("an").await;
+    let reply = api.post("/api/listings", Auth::Token(&token), unknown_format).await;
+    assert_eq!(reply.body["code"], "BAD_REQUEST");
+    assert_eq!(api.get("/api/khong-co", Auth::None).await.body["code"], "NOT_FOUND");
+    let missing = "/api/listings/00000000-0000-0000-0000-000000000000";
+    assert_eq!(api.get(missing, Auth::None).await.status, StatusCode::NOT_FOUND);
+}

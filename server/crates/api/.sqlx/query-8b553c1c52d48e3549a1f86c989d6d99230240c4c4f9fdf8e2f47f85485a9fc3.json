@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listings (host_id, format_code, title, note, contact, venue_name, district,\n                               city, starts_at, duration_minutes, level_min, level_max, slots,\n                               fee_vnd)\n         SELECT $1, code, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14\n         FROM sport_formats WHERE code = $2\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8b553c1c52d48e3549a1f86c989d6d99230240c4c4f9fdf8e2f47f85485a9fc3"
+}

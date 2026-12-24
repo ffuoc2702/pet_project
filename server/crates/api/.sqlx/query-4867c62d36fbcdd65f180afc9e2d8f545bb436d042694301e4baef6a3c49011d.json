@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO join_requests (listing_id, player_id, message) VALUES ($1, $2, $3)\n         ON CONFLICT (listing_id, player_id) WHERE status <> 'withdrawn' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4867c62d36fbcdd65f180afc9e2d8f545bb436d042694301e4baef6a3c49011d"
+}

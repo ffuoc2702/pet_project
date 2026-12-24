@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/domain", "crates/api"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+
+# Dòng lệnh trong backtrace là đủ; bỏ phần còn lại để build nhanh hơn.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Argon2 không tối ưu chậm tới mức làm test và đăng nhập khi dev lê thê.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

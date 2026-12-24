@@ -1,0 +1,21 @@
+# Dịch vụ phụ trợ khi phát triển. Mật khẩu ở đây chỉ dùng trên máy local.
+name: matchingsports
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    environment:
+      POSTGRES_USER: matching
+      POSTGRES_PASSWORD: matching
+      POSTGRES_DB: matching
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "matching", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+  # Hộp thư giả: mọi email hệ thống gửi hiện ở http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+volumes:
+  db:

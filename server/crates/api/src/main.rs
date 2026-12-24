@@ -1,0 +1,70 @@
+mod auth;
+mod config;
+mod error;
+mod http;
+mod listings;
+mod mail;
+mod sports;
+#[cfg(test)]
+mod tests;
+
+use std::net::SocketAddr;
+
+use anyhow::Context;
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+use crate::{config::Config, http::AppState, mail::Mailer};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // `api openapi` in hợp đồng API ra stdout để web sinh kiểu TypeScript.
+    if std::env::args().nth(1).as_deref() == Some("openapi") {
+        println!("{}", http::openapi().to_pretty_json()?);
+        return Ok(());
+    }
+
+    dotenvy::dotenv().ok();
+    let config = Config::from_env()?;
+    init_tracing();
+
+    let db = PgPoolOptions::new()
+        .max_connections(20)
+        .connect(&config.database_url)
+        .await
+        .context("không kết nối được PostgreSQL")?;
+    sqlx::migrate!().run(&db).await.context("chạy migration thất bại")?;
+
+    let mailer = Mailer::smtp(&config.smtp_url, &config.mail_from)?;
+    let addr = config.bind_addr;
+    let app = http::app(AppState::new(db, mailer, config));
+
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, "server sẵn sàng");
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+fn init_tracing() {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"));
+    let log = tracing_subscriber::fmt().with_env_filter(filter);
+    if std::env::var("LOG_FORMAT").as_deref() == Ok("json") {
+        log.json().init();
+    } else {
+        log.init();
+    }
+}
+
+async fn shutdown_signal() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let Ok(mut terminate) = signal(SignalKind::terminate()) else {
+        return;
+    };
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = terminate.recv() => {}
+    }
+}

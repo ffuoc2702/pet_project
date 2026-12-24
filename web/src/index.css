@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/phudu/index.css';
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource/be-vietnam-pro/700.css';
+
+/* Bảng màu lấy từ biển hiệu kẻ tay: nền vàng, chữ coban, điểm đỏ.
+   Giao diện tối là cùng tấm biển đó lúc lên đèn. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+
+  --background: #ffffff;
+  --foreground: #14204a;
+  --card: #ffffff;
+  --card-foreground: #14204a;
+  --popover: #ffffff;
+  --popover-foreground: #14204a;
+  --primary: #1b3fbf;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1fb;
+  --secondary-foreground: #14204a;
+  --muted: #f4f6fc;
+  --muted-foreground: #535d86;
+  --accent: #eef1fb;
+  --accent-foreground: #14204a;
+  --destructive: #c8231a;
+  --border: #dbe0f1;
+  --input: #b9c1de;
+  --ring: #1b3fbf;
+
+  /* Mảng màu thương hiệu và mặt sân trong hình minh họa. */
+  --field: #ffc629;
+  --field-foreground: #14204a;
+  --field-title: #1b3fbf;
+  --court: #1b3fbf;
+  --court-edge: #16349f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0c1230;
+    --foreground: #edf0ff;
+    --card: #141c44;
+    --card-foreground: #edf0ff;
+    --popover: #18214e;
+    --popover-foreground: #edf0ff;
+    --primary: #ffc629;
+    --primary-foreground: #14204a;
+    --secondary: #1d2759;
+    --secondary-foreground: #edf0ff;
+    --muted: #141c44;
+    --muted-foreground: #a9b3dc;
+    --accent: #1d2759;
+    --accent-foreground: #edf0ff;
+    --destructive: #ff7a70;
+    --border: #263064;
+    --input: #46528f;
+    --ring: #ffc629;
+
+    --field: #18308f;
+    --field-foreground: #edf0ff;
+    --field-title: #ffc629;
+    --court: #1f45cf;
+    --court-edge: #112472;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-display: 'Phudu Variable', 'Be Vietnam Pro', system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-field: var(--field);
+  --color-field-foreground: var(--field-foreground);
+  --color-field-title: var(--field-title);
+  --color-court: var(--court);
+  --color-court-edge: var(--court-edge);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    overflow-x: clip;
+  }
+  button,
+  a,
+  label {
+    touch-action: manipulation;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@utility gutter {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+}
+
+/* Phudu cần khoảng trên dòng cho dấu chồng như Ế, Ộ. */
+@utility display {
+  @apply font-display font-extrabold;
+  line-height: 1.12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
