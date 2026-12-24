@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM listings\n           WHERE host_id = $1\n             AND listing_status(status, cutoff, starts_at) IN ('open', 'matched', 'confirmed')\n             AND starts_at + make_interval(mins => duration_minutes) > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d570369f0f9518eb13d79c1fe36b0fbace966720be7fd6558e69019db8d51464"
+}

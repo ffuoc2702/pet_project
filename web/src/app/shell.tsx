@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import {
   Bell,
   BellRing,
@@ -11,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from 'cn'
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
 import { Jersey } from '@/components/jersey'
 import { PlayerJersey } from '@/components/player'
@@ -24,8 +23,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { api } from '@/lib/api'
-import { clearSession, useSession, type Me } from '@/lib/session'
+import { useLogout } from '@/features/auth/use-logout'
+import { useUnreadCount } from '@/features/notifications/queries'
+import { useSession, type Me } from '@/lib/session'
 
 type Destination = { to: string; label: string; icon: LucideIcon; ready: boolean }
 
@@ -34,8 +34,8 @@ const destinations = {
   search: { to: '/', label: 'Tìm kèo', icon: Search, ready: true },
   mine: { to: '/my-listings', label: 'Kèo của tôi', icon: CalendarCheck, ready: true },
   watches: { to: '/watches', label: 'Theo dõi', icon: BellRing, ready: false },
-  notifications: { to: '/notifications', label: 'Thông báo', icon: Bell, ready: false },
-  account: { to: '/account', label: 'Tài khoản', icon: UserRound, ready: false },
+  notifications: { to: '/notifications', label: 'Thông báo', icon: Bell, ready: true },
+  account: { to: '/account', label: 'Tài khoản', icon: UserRound, ready: true },
   admin: { to: '/admin', label: 'Quản trị', icon: ShieldCheck, ready: false },
 } satisfies Record<string, Destination>
 
@@ -51,8 +51,7 @@ const focusedPages = /^\/listings\/(new|[^/]+\/edit)$/
 export function Shell() {
   const { user, ready } = useSession()
   const { pathname } = useLocation()
-  // Nối với GET /api/notifications/unread-count khi trang thông báo có mặt.
-  const unread = 0
+  const unread = useUnreadCount()
   const showBottomNav = user !== null && !focusedPages.test(pathname)
   return (
     <div className="flex min-h-dvh flex-col">
@@ -229,15 +228,7 @@ function UnreadCount({ value, className }: { value: number; className: string })
 }
 
 function AccountMenu({ user }: { user: Me }) {
-  const navigate = useNavigate()
-  const queries = useQueryClient()
-
-  async function logout() {
-    await api.POST('/api/auth/logout').catch(() => undefined)
-    clearSession()
-    queries.clear()
-    navigate('/')
-  }
+  const logout = useLogout()
 
   return (
     <DropdownMenu>
@@ -264,7 +255,7 @@ function AccountMenu({ user }: { user: Me }) {
         <MenuLink item={destinations.mine} />
         {canAdminister(user) && <MenuLink item={destinations.admin} />}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={logout}>
+        <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut aria-hidden="true" />
           Đăng xuất
         </DropdownMenuItem>

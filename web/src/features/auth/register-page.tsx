@@ -1,13 +1,16 @@
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { Field, FormError, PendingButton } from '@/components/form'
 import { Input } from '@/components/ui/input'
-import { api, showErrors, unwrap } from '@/lib/api'
+import { api, ApiError, messageOf, showErrors, unwrap } from '@/lib/api'
+import { setSession, useSession } from '@/lib/session'
 import { AuthLayout, useReturnState } from './auth-layout'
+import { rememberPassword } from './typed-password'
 
 type Values = { displayName: string; email: string; password: string }
 
 export function RegisterPage() {
+  const user = useSession((state) => state.user)
   const back = useReturnState()
   const navigate = useNavigate()
   const { register, handleSubmit, setError, formState } = useForm<Values>({
@@ -15,13 +18,37 @@ export function RegisterPage() {
   })
   const { errors, isSubmitting } = formState
 
+  if (user) return <Navigate to={back.from} replace />
+
+  /** Đăng ký xong thì vào luôn; chỉ nhập mã khi server đòi xác minh email. */
+  async function signIn({ email, password }: Values) {
+    try {
+      setSession(await unwrap(api.POST('/api/auth/login', { body: { email, password } })))
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : ''
+      if (code === 'EMAIL_NOT_VERIFIED') {
+        rememberPassword(email, password)
+        navigate('/verify-email', { state: { ...back, email } })
+        return
+      }
+      setError('root', {
+        // Server không nói thẳng email đã có tài khoản, chỉ lộ ra khi mật khẩu vừa đặt không vào được.
+        message:
+          code === 'INVALID_CREDENTIALS'
+            ? 'Có thể email này đã có tài khoản. Hãy đăng nhập hoặc đặt lại mật khẩu.'
+            : messageOf(error),
+      })
+    }
+  }
+
   async function submit(values: Values) {
     try {
       await unwrap(api.POST('/api/auth/register', { body: values }))
-      navigate('/verify-email', { state: { ...back, email: values.email } })
     } catch (error) {
       showErrors(error, setError, ['displayName', 'email', 'password'])
+      return
     }
+    await signIn(values)
   }
 
   return (

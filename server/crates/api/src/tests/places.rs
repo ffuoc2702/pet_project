@@ -6,6 +6,10 @@ use axum::{Json, routing::get};
 
 use super::*;
 
+fn api_with(db: PgPool, photon_url: String) -> Api {
+    Api::with_config(db, |config| config.photon_url = photon_url)
+}
+
 async fn fake_photon(calls: Arc<AtomicUsize>, status: StatusCode) -> String {
     let answer = move || {
         calls.fetch_add(1, Ordering::SeqCst);
@@ -28,7 +32,7 @@ async fn fake_photon(calls: Arc<AtomicUsize>, status: StatusCode) -> String {
 #[sqlx::test]
 async fn places_are_mapped_filtered_and_cached(db: PgPool) {
     let calls = Arc::new(AtomicUsize::new(0));
-    let api = Api::with_photon(db, &fake_photon(calls.clone(), StatusCode::OK).await);
+    let api = api_with(db, fake_photon(calls.clone(), StatusCode::OK).await);
     for query in ["tao%20%C4%91%C3%A0n", "%20TAO%20%C4%91%C3%A0n"] {
         let reply = api.get(&format!("/api/places?q={query}"), Auth::None).await;
         let expected = json!([{"name": "Sân Tao Đàn", "address": "1 Trương Định", "area": "Bến Thành",
@@ -48,8 +52,7 @@ async fn places_are_mapped_filtered_and_cached(db: PgPool) {
 #[sqlx::test]
 async fn broken_place_service_is_reported_and_not_cached(db: PgPool) {
     let calls = Arc::new(AtomicUsize::new(0));
-    let api =
-        Api::with_photon(db, &fake_photon(calls.clone(), StatusCode::INTERNAL_SERVER_ERROR).await);
+    let api = api_with(db, fake_photon(calls.clone(), StatusCode::INTERNAL_SERVER_ERROR).await);
     for _ in 0..2 {
         let reply = api.get("/api/places?q=tao", Auth::None).await;
         assert_eq!(reply.body["code"], "PLACES_UNAVAILABLE");

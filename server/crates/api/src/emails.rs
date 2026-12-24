@@ -26,7 +26,8 @@ pub async fn enqueue(
     sqlx::query!(
         "INSERT INTO emails (user_id, subject, body, listing_id, only_while, expires_at)
          SELECT id, $2, $3, $4, $5, $6 FROM users
-         WHERE id = ANY($1) AND email_verified AND email_notifications",
+         WHERE id = ANY($1) AND email_verified AND email_notifications
+               AND suspended_at IS NULL",
         recipients,
         draft.subject,
         draft.body + "\n\nBạn có thể tắt email này trong trang tài khoản.",

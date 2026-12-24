@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.host_id, u.display_name AS host_name,\n                  listing_status(l.status, l.cutoff, l.starts_at) AS \"status!: Status\",\n                  s.code AS sport_code, s.name AS sport_name,\n                  f.code AS format_code, f.name AS format_name, f.side_size,\n                  l.title, l.venue_name, l.district, l.city, l.latitude, l.longitude,\n                  distance.meters AS distance_meters,\n                  l.starts_at, l.cutoff, l.duration_minutes,\n                  l.level_min, l.level_max, l.slots, l.accepted, l.fee_vnd,\n                  l.fee_female_vnd, l.fee_type AS \"fee_type: FeeType\",\n                  l.gender AS \"gender: Gender\", l.ball_note, l.court_booked\n           FROM listings l\n           JOIN users u ON u.id = l.host_id\n           JOIN sport_formats f ON f.code = l.format_code\n           JOIN sports s ON s.code = f.sport_code\n           CROSS JOIN LATERAL (SELECT round(ST_Distance(l.location,\n               ST_SetSRID(ST_MakePoint($12, $11), 4326)::geography))::integer AS meters) distance\n           WHERE l.id IN (SELECT * FROM matching_listings(\n               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14))\n           ORDER BY distance.meters,\n                    l.starts_at <= now(),\n                    CASE WHEN l.starts_at <= now() THEN l.starts_at END DESC,\n                    l.starts_at, l.id\n           LIMIT $15 OFFSET $16",
+  "query": "SELECT l.id, l.host_id, u.display_name AS host_name,\n                  listing_status(l.status, l.cutoff, l.starts_at) AS \"status!: Status\",\n                  s.code AS sport_code, s.name AS sport_name,\n                  f.code AS format_code, f.name AS format_name, f.side_size,\n                  l.title, l.venue_name, l.district, l.city, l.latitude, l.longitude,\n                  distance.meters AS distance_meters,\n                  l.starts_at, l.cutoff, l.duration_minutes,\n                  l.level_min, l.level_max, l.slots, l.accepted, l.fee_vnd,\n                  l.fee_female_vnd, l.fee_type AS \"fee_type: FeeType\",\n                  l.gender AS \"gender: Gender\", l.ball_note, l.court_booked\n           FROM listings l\n           JOIN users u ON u.id = l.host_id\n           JOIN sport_formats f ON f.code = l.format_code\n           JOIN sports s ON s.code = f.sport_code\n           CROSS JOIN LATERAL (SELECT round(ST_Distance(l.location,\n               ST_SetSRID(ST_MakePoint($12, $11), 4326)::geography))::integer AS meters) distance\n           WHERE l.id IN (SELECT * FROM matching_listings(\n               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15))\n           ORDER BY distance.meters,\n                    l.starts_at <= now(),\n                    CASE WHEN l.starts_at <= now() THEN l.starts_at END DESC,\n                    l.starts_at, l.id\n           LIMIT $16 OFFSET $17",
   "describe": {
     "columns": [
       {
@@ -329,6 +329,7 @@
         "Float8",
         "Int4",
         "Bool",
+        "Text",
         "Int8",
         "Int8"
       ]
@@ -365,5 +366,5 @@
       false
     ]
   },
-  "hash": "0ac308cc04c7f9d2838c9e46201d531ad09202538c20fe10ffb1317f4dfe8927"
+  "hash": "ea2b1840477344142654ad038da058657fe1ca223372699086eb5ec473289637"
 }

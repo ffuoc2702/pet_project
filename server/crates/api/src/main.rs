@@ -1,3 +1,4 @@
+mod admin;
 mod auth;
 mod config;
 mod emails;
@@ -30,6 +31,9 @@ async fn main() -> anyhow::Result<()> {
     }
 
     dotenvy::dotenv().ok();
+    if let [_, command, rest @ ..] = std::env::args().collect::<Vec<_>>().as_slice() {
+        return run_command(command, rest).await;
+    }
     let config = Config::from_env()?;
     init_tracing();
 
@@ -52,6 +56,27 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    Ok(())
+}
+
+/// Lệnh quản trị chạy trên máy chủ, chỉ cần `DATABASE_URL`.
+async fn run_command(command: &str, args: &[String]) -> anyhow::Result<()> {
+    let (is_admin, email) = match (command, args) {
+        ("grant-admin", [email]) => (true, email),
+        ("revoke-admin", [email]) => (false, email),
+        _ => anyhow::bail!("Cách dùng: api [openapi | grant-admin <email> | revoke-admin <email>]"),
+    };
+    let url = std::env::var("DATABASE_URL").context("thiếu biến môi trường DATABASE_URL")?;
+    let db = sqlx::PgPool::connect(&url).await.context("không kết nối được PostgreSQL")?;
+    admin::set_admin(&db, email, is_admin).await?;
+    println!(
+        "{}",
+        if is_admin {
+            "Đã cấp quyền quản trị."
+        } else {
+            "Đã gỡ quyền quản trị."
+        }
+    );
     Ok(())
 }
 

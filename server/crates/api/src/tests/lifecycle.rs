@@ -243,3 +243,39 @@ async fn double_clicked_request_is_stored_once(db: PgPool) {
     let sent = [a, b, c].iter().filter(|reply| reply.status == NO_CONTENT).count();
     assert_eq!((sent, api.request_ids(&id, &host).await.len()), (1, 1));
 }
+
+#[sqlx::test]
+async fn active_listings_are_limited_even_in_parallel(db: PgPool) {
+    let api = Api::new(db);
+    let host = api.user("chu").await;
+    let mut first = String::new();
+    for _ in 0..9 {
+        first = api.listing(&host, json!({})).await;
+    }
+    let body = json!({
+        "formatCode": "football-5", "title": "Thiếu người đá tối nay", "contact": "Zalo 555",
+        "venueName": "Sân Tao Đàn", "district": "Quận 1", "city": "TP. Hồ Chí Minh",
+        "latitude": 10.7752, "longitude": 106.6948, "startsAt": Utc::now() + Duration::days(1),
+        "durationMinutes": 90, "levelMin": 1, "levelMax": 2, "slots": 1, "feeVnd": 0
+    });
+    let create = || api.post("/api/listings", Auth::Token(&host), body.clone());
+    let (a, b, c) = tokio::join!(create(), create(), create());
+    let created = [&a, &b, &c].iter().filter(|reply| reply.status == StatusCode::CREATED).count();
+    assert_eq!(created, 1);
+    assert_eq!(create().await.body["code"], "LISTING_LIMIT");
+    api.act(&first, "cancel", &host, json!({"reason": "Sân ngập nước"})).await;
+    assert_eq!(create().await.status, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn one_player_cannot_keep_asking(db: PgPool) {
+    let api = Api::new(db);
+    let (host, player) = (api.user("chu").await, api.user("khach").await);
+    let id = api.listing(&host, json!({})).await;
+    for _ in 0..3 {
+        assert_eq!(api.join(&id, &player).await.status, NO_CONTENT);
+        assert_eq!(api.join(&id, &player).await.body["code"], "ALREADY_REQUESTED");
+        api.act(&id, "requests/withdraw", &player, json!({})).await;
+    }
+    assert_eq!(api.join(&id, &player).await.body["code"], "REQUEST_LIMIT");
+}

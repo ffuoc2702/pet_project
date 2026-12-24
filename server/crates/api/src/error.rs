@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use domain::{Violation, listing::ListingError};
+use domain::{Violation, account::AccountError, listing::ListingError};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -47,6 +47,14 @@ impl ApiError {
             return Self::new(status, "PAYLOAD_TOO_LARGE", "Nội dung gửi lên quá lớn.");
         }
         Self::new(status, "BAD_REQUEST", "Dữ liệu gửi lên không đúng định dạng.")
+    }
+
+    pub fn rate_limited() -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+        )
     }
 
     pub fn not_found(detail: &'static str) -> Self {
@@ -104,6 +112,12 @@ impl From<ListingError> for ApiError {
             _ => StatusCode::CONFLICT,
         };
         Self::new(status, error.code(), error.to_string())
+    }
+}
+
+impl From<AccountError> for ApiError {
+    fn from(error: AccountError) -> Self {
+        Self::new(StatusCode::CONFLICT, error.code(), error.to_string())
     }
 }
 

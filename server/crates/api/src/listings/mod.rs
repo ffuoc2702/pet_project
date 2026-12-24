@@ -1,12 +1,12 @@
 pub mod deadlines;
 mod requests;
-mod store;
+pub mod store;
 
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
 use domain::{
     geo::Circle,
-    listing::{Draft, RequestStatus, validate_reason},
+    listing::{Draft, RequestStatus, ensure_may_create, validate_reason},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -14,7 +14,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
-    auth::{AuthUser, MaybeUser},
+    auth::{AuthUser, MaybeUser, is_admin},
     error::{ApiError, Problem},
     http::{AppState, Json as Body, Path, Query},
     notifications::{self, Notice},
@@ -69,10 +69,10 @@ pub struct SearchParams {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListingPage {
-    items: Vec<Summary>,
-    total: i64,
-    page: i64,
-    page_size: i64,
+    pub items: Vec<Summary>,
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -282,6 +282,7 @@ async fn search(
 
 #[utoipa::path(post, path = "/", tag = "listings", request_body = CreateListing,
     responses((status = 201, body = Created), (status = 401, body = Problem),
+              (status = 409, body = Problem),
               (status = 422, body = Problem)))]
 async fn create(
     State(state): State<AppState>,
@@ -313,9 +314,12 @@ async fn create(
         ball_note: body.ball_note,
     }
     .validate(Utc::now())?;
-    let id = store::insert(&state.db, host, &body.format_code, draft, options)
+    let mut tx = state.db.begin().await?;
+    ensure_may_create(store::lock_host_and_count_active(&mut tx, host).await?)?;
+    let id = store::insert(&mut *tx, host, &body.format_code, draft, options)
         .await?
         .ok_or_else(|| ApiError::field("formatCode", "Hãy chọn môn và thể thức."))?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -353,7 +357,11 @@ async fn detail(
     let is_related = is_host || my_request.is_some();
     let is_closed =
         matches!(summary.status, Status::Cancelled | Status::Expired | Status::Completed);
-    if is_closed && !is_related {
+    let is_admin = match viewer {
+        Some(viewer) => is_admin(&state.db, viewer).await?,
+        None => false,
+    };
+    if is_closed && !is_related && !is_admin {
         return Err(ApiError::not_found("Kèo này không còn nữa hoặc đã đóng."));
     }
     let late_withdrawn = my_request.as_ref().is_some_and(|request| request.late);
@@ -367,7 +375,7 @@ async fn detail(
         my_request,
         late_withdrawn,
         contact: may_contact.then_some(private.contact),
-        cancel_reason: private.cancel_reason.filter(|_| is_related),
+        cancel_reason: private.cancel_reason.filter(|_| is_related || is_admin),
     }))
 }
 
@@ -438,12 +446,7 @@ async fn cancel(
     let mut tx = state.db.begin().await?;
     let mut listing = store::lock(&mut tx, id).await?.ok_or_else(no_listing)?;
     listing.cancel(actor, Utc::now())?;
-    store::save(&mut tx, id, &listing).await?;
-    sqlx::query!("UPDATE listings SET cancel_reason = $2 WHERE id = $1", id, reason)
-        .execute(&mut *tx)
-        .await?;
-    let live = [RequestStatus::Pending, RequestStatus::Accepted];
-    let people = store::close_requests(&mut *tx, id, &live, RequestStatus::Cancelled).await?;
+    let people = store::save_cancelled(&mut tx, id, &listing, &reason).await?;
     let notice = Notice::ListingCancelled { reason: &reason };
     notifications::send(&state, &mut tx, id, &people, notice).await?;
     tx.commit().await?;
@@ -534,6 +537,6 @@ async fn mine(
     }))
 }
 
-fn no_listing() -> ApiError {
+pub fn no_listing() -> ApiError {
     ApiError::not_found("Không tìm thấy kèo này.")
 }

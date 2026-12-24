@@ -5,7 +5,10 @@ import { useSession } from './session'
 export function createQueryClient(): QueryClient {
   const queries = new QueryClient({
     defaultOptions: {
+      // Mặc định thư viện treo request khi máy báo mất mạng; ta cần nó chạy để báo lỗi và cho thử lại.
+      mutations: { networkMode: 'always' },
       queries: {
+        networkMode: 'always',
         staleTime: 30_000,
         // Lỗi nghiệp vụ thử lại cũng vô ích; chỉ thử lại khi mạng chập chờn.
         retry: (count, error) => count < 2 && error instanceof ApiError && error.code === 'NETWORK',

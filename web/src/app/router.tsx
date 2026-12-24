@@ -79,6 +79,16 @@ export const router = createBrowserRouter([
             }),
           },
           {
+            path: '/notifications',
+            lazy: async () => ({
+              Component: (await import('@/features/notifications/notifications-page')).NotificationsPage,
+            }),
+          },
+          {
+            path: '/account',
+            lazy: async () => ({ Component: (await import('@/features/account/account-page')).AccountPage }),
+          },
+          {
             path: '/my-listings',
             lazy: async () => ({
               Component: (await import('@/features/listings/my-listings-page')).MyListingsPage,

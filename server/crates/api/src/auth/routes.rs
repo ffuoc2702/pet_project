@@ -16,10 +16,8 @@ use super::{
 };
 use crate::{
     error::{ApiError, Problem},
-    http::{AppState, Json, RateLimit},
+    http::{AppState, ClientNetwork, Json, RateLimit},
 };
-
-const MAX_FAILED_LOGINS: i32 = 5;
 
 pub fn routes(trust_proxy: bool) -> OpenApiRouter<AppState> {
     // Mỗi IP được gọi liền 20 lần, sau đó hồi lại 1 lượt mỗi 3 giây.
@@ -43,6 +41,8 @@ pub fn my_routes() -> OpenApiRouter<AppState> {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateAccount {
+    /// Từ 2 đến 50 ký tự; bỏ trống là giữ nguyên.
+    display_name: Option<String>,
     /// Nhận email về kèo của tôi. Không ảnh hưởng email mã xác minh.
     email_notifications: Option<bool>,
 }
@@ -64,6 +64,8 @@ pub struct EmailBody {
 pub struct VerifyBody {
     email: String,
     code: String,
+    /// Mật khẩu đã đặt lúc đăng ký: người khác đăng ký hộ email này thì không chiếm được tài khoản.
+    password: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -86,6 +88,8 @@ pub struct Me {
     email: String,
     display_name: String,
     email_notifications: bool,
+    /// Chỉ để web biết có hiện trang quản trị hay không; server tự kiểm ở mỗi request.
+    is_admin: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -98,7 +102,7 @@ pub struct Session {
 
 type SessionResponse = (CookieJar, axum::Json<Session>);
 
-/// Tạo tài khoản và gửi mã xác minh.
+/// Tạo tài khoản và gửi mã xác minh, trừ khi server tắt yêu cầu xác minh.
 #[utoipa::path(post, path = "/register", tag = "auth", request_body = RegisterBody,
     responses((status = 204), (status = 409, body = Problem), (status = 422, body = Problem)))]
 async fn register(
@@ -123,18 +127,29 @@ async fn register(
             "Email này đã được đăng ký. Hãy đăng nhập hoặc đặt lại mật khẩu.",
         )
     })?;
-    codes::send(&state, id, registration.email.as_str(), Purpose::VerifyEmail).await?;
+    if state.config.require_email_verification {
+        codes::send(&state, id, registration.email.as_str(), Purpose::VerifyEmail).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Xác minh email rồi đăng nhập luôn.
 #[utoipa::path(post, path = "/verify-email", tag = "auth", request_body = VerifyBody,
-    responses((status = 200, body = Session), (status = 422, body = Problem)))]
+    responses((status = 200, body = Session), (status = 422, body = Problem),
+              (status = 429, body = Problem)))]
 async fn verify_email(
     State(state): State<AppState>,
+    ClientNetwork(network): ClientNetwork,
     jar: CookieJar,
     Json(body): Json<VerifyBody>,
 ) -> Result<SessionResponse, ApiError> {
+    let email = Email::parse(&body.email);
+    if check_password(&state, network, email.as_ref(), body.password).await?.is_none() {
+        return Err(ApiError::field(
+            "password",
+            "Mật khẩu chưa đúng. Nếu không nhớ, hãy dùng \"Quên mật khẩu\".",
+        ));
+    }
     let user = redeem_for(&state, &body.email, Purpose::VerifyEmail, &body.code).await?;
     sqlx::query!("UPDATE users SET email_verified = true WHERE id = $1", user)
         .execute(&state.db)
@@ -149,7 +164,8 @@ async fn resend_code(
     State(state): State<AppState>,
     Json(body): Json<EmailBody>,
 ) -> Result<StatusCode, ApiError> {
-    if let Some(user) = find_by_email(&state, &body.email).await?
+    if let Some(email) = Email::parse(&body.email)
+        && let Some(user) = find_by_email(&state, &email).await?
         && !user.email_verified
     {
         codes::send(&state, user.id, &user.email, Purpose::VerifyEmail).await?;
@@ -159,35 +175,22 @@ async fn resend_code(
 
 #[utoipa::path(post, path = "/login", tag = "auth", request_body = LoginBody,
     responses((status = 200, body = Session), (status = 401, body = Problem),
-              (status = 403, body = Problem)))]
+              (status = 403, body = Problem), (status = 429, body = Problem)))]
 async fn login(
     State(state): State<AppState>,
+    ClientNetwork(network): ClientNetwork,
     jar: CookieJar,
     Json(body): Json<LoginBody>,
 ) -> Result<SessionResponse, ApiError> {
-    let user = find_by_email(&state, &body.email).await?;
-    if user.as_ref().is_some_and(|user| user.locked_until.is_some_and(|until| until > Utc::now())) {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "ACCOUNT_LOCKED",
-            "Tài khoản tạm khóa do nhập sai nhiều lần. Hãy thử lại sau 15 phút hoặc đặt lại mật khẩu.",
-        ));
-    }
-
-    let stored = user.as_ref().map(|user| user.password_hash.clone());
-    let matches = password::verify(body.password, stored).await?;
-    let Some(user) = user.filter(|_| matches) else {
-        // Email không tồn tại thì câu lệnh này không chạm dòng nào.
-        if let Some(email) = Email::parse(&body.email) {
-            count_failed_login(&state, &email).await?;
-        }
+    let email = Email::parse(&body.email);
+    let Some(user) = check_password(&state, network, email.as_ref(), body.password).await? else {
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             "INVALID_CREDENTIALS",
             "Email hoặc mật khẩu chưa đúng.",
         ));
     };
-    if !user.email_verified {
+    if state.config.require_email_verification && !user.email_verified {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "EMAIL_NOT_VERIFIED",
@@ -195,9 +198,6 @@ async fn login(
         ));
     }
 
-    sqlx::query!("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", user.id)
-        .execute(&state.db)
-        .await?;
     start_session(&state, jar, user.id).await
 }
 
@@ -239,7 +239,9 @@ async fn forgot_password(
     State(state): State<AppState>,
     Json(body): Json<EmailBody>,
 ) -> Result<StatusCode, ApiError> {
-    if let Some(user) = find_by_email(&state, &body.email).await? {
+    if let Some(email) = Email::parse(&body.email)
+        && let Some(user) = find_by_email(&state, &email).await?
+    {
         codes::send(&state, user.id, &user.email, Purpose::ResetPassword).await?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -258,20 +260,13 @@ async fn reset_password(
 
     let mut tx = state.db.begin().await?;
     sqlx::query!(
-        "UPDATE users SET password_hash = $2, email_verified = true,
-                failed_logins = 0, locked_until = NULL
-         WHERE id = $1",
+        "UPDATE users SET password_hash = $2, email_verified = true WHERE id = $1",
         user,
         hash
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query!(
-        "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
-        user
-    )
-    .execute(&mut *tx)
-    .await?;
+    session::revoke_all(&mut tx, user).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -295,16 +290,22 @@ async fn my_account(
 }
 
 #[utoipa::path(patch, path = "/", tag = "me", request_body = UpdateAccount,
-    responses((status = 200, body = Me), (status = 401, body = Problem)))]
+    responses((status = 200, body = Me), (status = 401, body = Problem),
+              (status = 422, body = Problem)))]
 async fn update_account(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
     Json(body): Json<UpdateAccount>,
 ) -> Result<axum::Json<Me>, ApiError> {
+    let display_name =
+        body.display_name.map(|name| account::validate_display_name(&name)).transpose()?;
     sqlx::query!(
-        "UPDATE users SET email_notifications = COALESCE($2, email_notifications) WHERE id = $1",
+        "UPDATE users SET email_notifications = COALESCE($2, email_notifications),
+                display_name = COALESCE($3, display_name)
+         WHERE id = $1",
         user,
         body.email_notifications,
+        display_name,
     )
     .execute(&state.db)
     .await?;
@@ -316,16 +317,12 @@ struct Account {
     email: String,
     password_hash: String,
     email_verified: bool,
-    locked_until: Option<DateTime<Utc>>,
 }
 
-async fn find_by_email(state: &AppState, raw: &str) -> Result<Option<Account>, ApiError> {
-    let Some(email) = Email::parse(raw) else {
-        return Ok(None);
-    };
+async fn find_by_email(state: &AppState, email: &Email) -> Result<Option<Account>, ApiError> {
     Ok(sqlx::query_as!(
         Account,
-        "SELECT id, email, password_hash, email_verified, locked_until
+        "SELECT id, email, password_hash, email_verified
          FROM users WHERE email = $1",
         email.as_str()
     )
@@ -333,20 +330,30 @@ async fn find_by_email(state: &AppState, raw: &str) -> Result<Option<Account>, A
     .await?)
 }
 
-/// Đủ số lần sai thì khóa 15 phút và đếm lại từ đầu.
-async fn count_failed_login(state: &AppState, email: &Email) -> Result<(), ApiError> {
-    sqlx::query!(
-        "UPDATE users SET
-             failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END,
-             locked_until = CASE WHEN failed_logins + 1 >= $2
-                                 THEN now() + interval '15 minutes' ELSE locked_until END
-         WHERE email = $1",
-        email.as_str(),
-        MAX_FAILED_LOGINS,
-    )
-    .execute(&state.db)
-    .await?;
-    Ok(())
+/// Trả về tài khoản khi mật khẩu đúng. Email không tồn tại được xử lý y hệt mật khẩu sai, kể cả thời gian
+/// và giới hạn số lần thử.
+async fn check_password(
+    state: &AppState,
+    network: std::net::IpAddr,
+    email: Option<&Email>,
+    password: String,
+) -> Result<Option<Account>, ApiError> {
+    let key = email.map(|email| (email.clone(), network));
+    if key.as_ref().is_some_and(|key| !state.login_attempts.take(key)) {
+        return Err(ApiError::rate_limited());
+    }
+    let user = match email {
+        Some(email) => find_by_email(state, email).await?,
+        None => None,
+    };
+    let stored = user.as_ref().map(|user| user.password_hash.clone());
+    if !password::verify(password, stored).await? {
+        return Ok(None);
+    }
+    if let Some(key) = &key {
+        state.login_attempts.clear(key);
+    }
+    Ok(user)
 }
 
 async fn redeem_for(
@@ -355,7 +362,8 @@ async fn redeem_for(
     purpose: Purpose,
     code: &str,
 ) -> Result<Uuid, ApiError> {
-    if let Some(user) = find_by_email(state, email).await?
+    if let Some(email) = Email::parse(email)
+        && let Some(user) = find_by_email(state, &email).await?
         && codes::redeem(state, user.id, purpose, code).await?
     {
         return Ok(user.id);
@@ -366,7 +374,7 @@ async fn redeem_for(
 async fn load_me(state: &AppState, user: Uuid) -> Result<Me, ApiError> {
     sqlx::query_as!(
         Me,
-        "SELECT id, email, display_name, email_notifications FROM users WHERE id = $1",
+        "SELECT id, email, display_name, email_notifications, is_admin FROM users WHERE id = $1",
         user
     )
     .fetch_optional(&state.db)

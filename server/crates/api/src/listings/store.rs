@@ -36,7 +36,7 @@ pub struct Options {
 }
 
 /// `ListingStatus` của domain, ở dạng đọc từ database và trả ra JSON.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[schema(as = ListingStatus)]
@@ -120,6 +120,7 @@ pub struct Filter {
     pub near: Option<Circle>,
     /// Chỉ kèo đang mở, còn chỗ và chưa qua hạn chót.
     pub open_only: bool,
+    pub status: Option<Status>,
 }
 
 /// Có vị trí thì gần trước. Còn lại: kèo sắp tới đứng trước, kèo đã qua theo sau, mới nhất trước.
@@ -149,12 +150,12 @@ pub async fn find(
            CROSS JOIN LATERAL (SELECT round(ST_Distance(l.location,
                ST_SetSRID(ST_MakePoint($12, $11), 4326)::geography))::integer AS meters) distance
            WHERE l.id IN (SELECT * FROM matching_listings(
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14))
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15))
            ORDER BY distance.meters,
                     l.starts_at <= now(),
                     CASE WHEN l.starts_at <= now() THEN l.starts_at END DESC,
                     l.starts_at, l.id
-           LIMIT $15 OFFSET $16"#,
+           LIMIT $16 OFFSET $17"#,
         filter.id,
         filter.host,
         filter.player,
@@ -169,6 +170,7 @@ pub async fn find(
         filter.near.map(|near| near.longitude),
         filter.near.map(|near| near.radius_meters),
         filter.open_only,
+        filter.status as Option<Status>,
         limit,
         offset,
     )
@@ -179,7 +181,7 @@ pub async fn find(
 pub async fn count(db: &PgPool, filter: &Filter) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM matching_listings(
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"#,
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)"#,
         filter.id,
         filter.host,
         filter.player,
@@ -194,6 +196,27 @@ pub async fn count(db: &PgPool, filter: &Filter) -> Result<i64, sqlx::Error> {
         filter.near.map(|near| near.longitude),
         filter.near.map(|near| near.radius_meters),
         filter.open_only,
+        filter.status as Option<Status>,
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// Khóa dòng người dùng để hai lượt đăng song song không cùng lọt qua hạn mức. Trận đã chơi xong mà chủ kèo
+/// quên bấm hoàn tất thì không tính.
+pub async fn lock_host_and_count_active(
+    db: &mut PgConnection,
+    host: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query!("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", host)
+        .fetch_one(&mut *db)
+        .await?;
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM listings
+           WHERE host_id = $1
+             AND listing_status(status, cutoff, starts_at) IN ('open', 'matched', 'confirmed')
+             AND starts_at + make_interval(mins => duration_minutes) > now()"#,
+        host
     )
     .fetch_one(db)
     .await
@@ -201,7 +224,7 @@ pub async fn count(db: &PgPool, filter: &Filter) -> Result<i64, sqlx::Error> {
 
 /// `None` khi thể thức không tồn tại.
 pub async fn insert(
-    db: &PgPool,
+    db: impl PgExecutor<'_>,
     host: Uuid,
     format_code: &str,
     draft: Draft,
@@ -308,8 +331,10 @@ pub async fn update_draft(
 /// Khóa dòng kèo tới hết transaction: mọi thay đổi số chỗ và trạng thái của một kèo diễn ra lần lượt.
 pub async fn lock(db: &mut PgConnection, id: Uuid) -> Result<Option<Listing>, sqlx::Error> {
     let row = sqlx::query!(
-        "SELECT host_id, status, starts_at, cutoff, duration_minutes, slots, accepted
-         FROM listings WHERE id = $1 FOR UPDATE",
+        r#"SELECT l.host_id, u.suspended_at IS NOT NULL AS "host_suspended!", l.status, l.starts_at,
+                  l.cutoff, l.duration_minutes, l.slots, l.accepted
+           FROM listings l JOIN users u ON u.id = l.host_id
+           WHERE l.id = $1 FOR UPDATE OF l"#,
         id
     )
     .fetch_optional(db)
@@ -321,6 +346,7 @@ pub async fn lock(db: &mut PgConnection, id: Uuid) -> Result<Option<Listing>, sq
         .ok_or_else(|| sqlx::Error::Decode(format!("trạng thái kèo lạ: {}", row.status).into()))?;
     Ok(Some(Listing {
         host_id: row.host_id,
+        host_suspended: row.host_suspended,
         status,
         starts_at: row.starts_at,
         cutoff: row.cutoff,
@@ -346,6 +372,21 @@ pub async fn save(db: &mut PgConnection, id: Uuid, listing: &Listing) -> Result<
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Ghi việc hủy kèo cùng lý do và đóng mọi yêu cầu còn hiệu lực; trả về những người bị ảnh hưởng.
+pub async fn save_cancelled(
+    db: &mut PgConnection,
+    id: Uuid,
+    listing: &Listing,
+    reason: &str,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    save(&mut *db, id, listing).await?;
+    sqlx::query!("UPDATE listings SET cancel_reason = $2 WHERE id = $1", id, reason)
+        .execute(&mut *db)
+        .await?;
+    let live = [RequestStatus::Pending, RequestStatus::Accepted];
+    close_requests(db, id, &live, RequestStatus::Cancelled).await
 }
 
 /// Đóng các yêu cầu đang ở trạng thái `from`; trả về người gửi của chúng.

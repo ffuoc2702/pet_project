@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT host_id, status, starts_at, cutoff, duration_minutes, slots, accepted\n         FROM listings WHERE id = $1 FOR UPDATE",
+  "query": "SELECT l.host_id, u.suspended_at IS NOT NULL AS \"host_suspended!\", l.status, l.starts_at,\n                  l.cutoff, l.duration_minutes, l.slots, l.accepted\n           FROM listings l JOIN users u ON u.id = l.host_id\n           WHERE l.id = $1 FOR UPDATE OF l",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,12 @@
       },
       {
         "ordinal": 1,
+        "name": "host_suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -26,7 +32,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "starts_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -37,7 +43,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "cutoff",
         "type_info": "Timestamptz",
         "origin": {
@@ -48,7 +54,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "duration_minutes",
         "type_info": "Int4",
         "origin": {
@@ -59,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "slots",
         "type_info": "Int4",
         "origin": {
@@ -70,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "accepted",
         "type_info": "Int4",
         "origin": {
@@ -88,6 +94,7 @@
     },
     "nullable": [
       false,
+      null,
       false,
       false,
       false,
@@ -96,5 +103,5 @@
       false
     ]
   },
-  "hash": "bd1c856e460a25d4236d6d8f0dbd334ea88ad2031b33dcada4348af85ec4ad63"
+  "hash": "a0c60e1b3b61ddce3729d6e4e9f82070397cb68c46b8bbfc77cbf838a886cc0c"
 }

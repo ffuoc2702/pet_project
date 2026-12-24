@@ -55,6 +55,8 @@ impl Places {
         let http = reqwest::Client::builder()
             .user_agent("sports-listings/1.0")
             .timeout(Duration::from_secs(6))
+            // Không để dịch vụ ngoài dẫn server tới địa chỉ nội bộ.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .context("không tạo được HTTP client")?;
         Ok(Self {

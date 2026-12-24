@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { UseFormRegisterReturn } from 'react-hook-form'
+import { toast } from 'sonner'
 import { Field } from '@/components/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { messageOf } from '@/lib/api'
 
 /** Khớp thời gian chờ tối thiểu giữa hai lần gửi ở server. */
 const COOLDOWN_SECONDS = 60
@@ -42,7 +44,7 @@ export function ResendButton({ onResend }: { onResend: () => Promise<unknown> })
       disabled={waiting}
       onClick={() => {
         setLeft(COOLDOWN_SECONDS)
-        void onResend()
+        onResend().catch((error: unknown) => toast.error(messageOf(error)))
       }}
     >
       {waiting ? `Gửi lại mã sau ${left} giây` : 'Gửi lại mã'}

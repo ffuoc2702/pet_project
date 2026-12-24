@@ -31,6 +31,35 @@ pub(crate) fn length_in(text: &str, range: std::ops::RangeInclusive<usize>) -> b
     range.contains(&text.chars().count())
 }
 
+/// Kiểm tra một trường chỉ có một dòng: đủ dài và không có ký tự điều khiển hay ký tự ẩn, thứ dùng
+/// để giả tên người khác hoặc chèn thêm dòng vào email.
+pub(crate) fn check_line(
+    check: &mut Checker,
+    text: &str,
+    range: std::ops::RangeInclusive<usize>,
+    field: &'static str,
+    message: &'static str,
+) {
+    if text_in(text, range) {
+        check.require(!has_hidden_char(text), field, "Có ký tự ẩn không dùng được, hãy gõ lại.");
+    } else {
+        check.require(false, field, message);
+    }
+}
+
+fn has_hidden_char(text: &str) -> bool {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        // Ký tự nối U+200D hợp lệ khi ghép emoji, ví dụ người chơi bóng nữ.
+        let joins_emoji = c == '\u{200d}'
+            && chars.peek().is_some_and(|&next| next > '\u{2000}' && !next.is_alphanumeric());
+        if is_invisible(c) && !matches!(c, ' ' | '\u{a0}') && !joins_emoji {
+            return true;
+        }
+    }
+    false
+}
+
 /// Như `length_in` nhưng độ dài tối thiểu chỉ tính ký tự nhìn thấy được, để tên hay tiêu đề
 /// không thể trông như bỏ trống.
 pub(crate) fn text_in(text: &str, range: std::ops::RangeInclusive<usize>) -> bool {

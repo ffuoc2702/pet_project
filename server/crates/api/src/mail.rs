@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox};
+use lettre::{
+    Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox,
+};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -49,10 +51,12 @@ impl Mailer {
     pub async fn deliver(&self, to: &str, subject: &str, body: String) -> Result<(), MailError> {
         match self {
             Self::Smtp { transport, from } => {
-                let to = to.parse().map_err(|_| MailError::Rejected("địa chỉ không hợp lệ"))?;
+                // Đọc thành địa chỉ trần, không phải "tên <địa chỉ>".
+                let to: Address =
+                    to.parse().map_err(|_| MailError::Rejected("địa chỉ không hợp lệ"))?;
                 let message = Message::builder()
                     .from(Mailbox::clone(from))
-                    .to(to)
+                    .to(Mailbox::new(None, to))
                     .subject(subject)
                     .body(body)
                     .map_err(|_| MailError::Rejected("không dựng được thư"))?;

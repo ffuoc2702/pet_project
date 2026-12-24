@@ -26,6 +26,7 @@ pub enum Notice<'a> {
     MatchConfirmed,
     RequestClosed,
     ListingCancelled { reason: &'a str },
+    CancelledByAdmin { reason: &'a str },
     MatchCompleted,
     ListingExpired,
     MatchReminder,
@@ -47,6 +48,7 @@ impl Notice<'_> {
             self,
             Self::MatchConfirmed
                 | Self::ListingCancelled { .. }
+                | Self::CancelledByAdmin { .. }
                 | Self::PlayerCannotCome { .. }
                 | Self::MatchReminder
                 | Self::ConfirmReminderOpen
@@ -128,6 +130,11 @@ impl Notice<'_> {
                 "listing_cancelled",
                 "Kèo đã bị hủy",
                 format!("Kèo \"{name}\" lúc {start} đã bị hủy. Lý do: {reason}"),
+            ),
+            Self::CancelledByAdmin { reason } => (
+                "cancelled_by_admin",
+                "Quản trị viên đã hủy kèo",
+                format!("Quản trị viên đã hủy kèo \"{name}\". Lý do: {reason}"),
             ),
             Self::MatchCompleted => (
                 "match_completed",

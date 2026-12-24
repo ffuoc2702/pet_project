@@ -11,6 +11,8 @@ pub struct Config {
     pub bind_addr: SocketAddr,
     pub cookie_secure: bool,
     pub trust_proxy: bool,
+    /// Tắt thì đăng ký xong đăng nhập được ngay, nhưng email vẫn được ghi là chưa xác minh.
+    pub require_email_verification: bool,
     pub photon_url: String,
     /// Địa chỉ web người dùng mở, để dựng đường dẫn trong email.
     pub public_url: String,
@@ -22,13 +24,14 @@ impl Config {
         let cookie_secure = flag("COOKIE_SECURE", true)?;
         Ok(Self {
             database_url: required("DATABASE_URL")?,
-            jwt_secret: secret("JWT_SECRET")?,
-            code_pepper: secret("CODE_PEPPER")?,
+            jwt_secret: secret("JWT_SECRET", cookie_secure)?,
+            code_pepper: secret("CODE_PEPPER", cookie_secure)?,
             smtp_url: required("SMTP_URL")?,
             mail_from: required("MAIL_FROM")?,
             bind_addr: required("BIND_ADDR")?.parse().context("BIND_ADDR không hợp lệ")?,
             // Mặc định an toàn: quên cấu hình thì cookie vẫn chỉ đi qua HTTPS.
             cookie_secure,
+            require_email_verification: flag("REQUIRE_EMAIL_VERIFICATION", true)?,
             trust_proxy: flag("TRUST_PROXY", false)?,
             public_url: public_url(cookie_secure)?,
             photon_url: env::var("PHOTON_URL")
@@ -51,8 +54,12 @@ fn required(name: &str) -> anyhow::Result<String> {
     env::var(name).with_context(|| format!("thiếu biến môi trường {name}"))
 }
 
-fn secret(name: &str) -> anyhow::Result<String> {
+fn secret(name: &str, is_production: bool) -> anyhow::Result<String> {
     let value = required(name)?;
+    ensure!(
+        !(is_production && value.starts_with("dev-only-")),
+        "{name} đang dùng giá trị mẫu công khai; hãy tạo chuỗi ngẫu nhiên riêng"
+    );
     ensure!(value.len() >= 32, "{name} cần ít nhất 32 byte");
     Ok(value)
 }

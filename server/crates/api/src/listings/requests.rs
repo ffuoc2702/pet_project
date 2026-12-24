@@ -102,23 +102,31 @@ async fn send(
     }
     let mut tx = state.db.begin().await?;
     let listing = store::lock(&mut tx, id).await?.ok_or_else(no_listing)?;
-    listing.request(player, Utc::now())?;
-    let inserted = sqlx::query!(
-        "INSERT INTO join_requests (listing_id, player_id, message) VALUES ($1, $2, $3)
-         ON CONFLICT (listing_id, player_id) WHERE status IN ('pending', 'accepted') DO NOTHING",
+    let earlier = sqlx::query!(
+        r#"SELECT count(*) AS "count!",
+                  COALESCE(bool_or(status IN ('pending', 'accepted')), false) AS "is_live!"
+           FROM join_requests WHERE listing_id = $1 AND player_id = $2"#,
         id,
-        player,
-        message
+        player
     )
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
-    if inserted.rows_affected() == 0 {
+    if earlier.is_live {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
             "ALREADY_REQUESTED",
             "Bạn đã gửi yêu cầu cho kèo này rồi.",
         ));
     }
+    listing.request(player, earlier.count, Utc::now())?;
+    sqlx::query!(
+        "INSERT INTO join_requests (listing_id, player_id, message) VALUES ($1, $2, $3)",
+        id,
+        player,
+        message
+    )
+    .execute(&mut *tx)
+    .await?;
     let notice = Notice::RequestReceived { player: &player_name(&mut tx, player).await? };
     notifications::send(&state, &mut tx, id, &[listing.host_id], notice).await?;
     tx.commit().await?;

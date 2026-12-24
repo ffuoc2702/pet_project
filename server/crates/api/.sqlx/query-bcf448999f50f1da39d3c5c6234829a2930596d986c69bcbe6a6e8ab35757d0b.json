@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET email_notifications = COALESCE($2, email_notifications),\n                display_name = COALESCE($3, display_name)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bcf448999f50f1da39d3c5c6234829a2930596d986c69bcbe6a6e8ab35757d0b"
+}

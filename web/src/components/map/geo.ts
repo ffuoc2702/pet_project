@@ -39,6 +39,17 @@ export function boundsOf(points: Point[]): Bounds {
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)]
 }
 
+/** Một vùng đô thị: đi trong vùng này còn hợp lý để chơi một trận. */
+const METRO = 40_000
+
+/** Nhóm điểm đông nhất nằm gần nhau, để bản đồ mở ra ở nơi có nhiều kèo thay vì cả nước. */
+export function densest<T extends Point>(points: T[]): T[] {
+  return points.reduce<T[]>((best, center) => {
+    const near = points.filter((point) => distanceMeters(center, point) <= METRO)
+    return near.length > best.length ? near : best
+  }, [])
+}
+
 export function circle(center: Point, radius: number): Polygon {
   const [, , east, north] = boundsAround(center, radius)
   const ring = Array.from({ length: 65 }, (_, step) => {

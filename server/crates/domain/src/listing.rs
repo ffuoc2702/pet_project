@@ -6,12 +6,16 @@ use chrono::{DateTime, Duration, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::{Checker, Violation, geo, text_in};
+use crate::{Checker, Violation, check_line, geo, text_in};
 
 const MAX_DAYS_AHEAD: i64 = 60;
 /// Nhắc chủ kèo xác nhận trước hạn bấy lâu.
 pub const HOST_REMINDER_LEAD: Duration = Duration::hours(2);
 const MAX_FEE_VND: i32 = 5_000_000;
+/// Kèo chưa kết thúc mà một người được có cùng lúc.
+const MAX_ACTIVE_LISTINGS: i64 = 10;
+/// Số lần một người được xin vào cùng một kèo, tính cả đã rút và bị từ chối.
+const MAX_REQUESTS_PER_LISTING: i64 = 3;
 const MAX_LEVEL: i16 = 5;
 
 /// Dữ liệu chủ kèo nhập, chưa kiểm tra.
@@ -57,28 +61,34 @@ impl Draft {
         }
 
         let mut check = Checker::default();
-        check.require(text_in(&self.title, 5..=80), "title", "Tiêu đề cần từ 5 đến 80 ký tự.");
+        check_line(&mut check, &self.title, 5..=80, "title", "Tiêu đề cần từ 5 đến 80 ký tự.");
         check.require(
             self.note.as_deref().is_none_or(|note| text_in(note, 1..=500)),
             "note",
             "Ghi chú tối đa 500 ký tự.",
         );
-        check.require(
-            text_in(&self.contact, 3..=100),
+        check_line(
+            &mut check,
+            &self.contact,
+            3..=100,
             "contact",
             "Cách liên hệ cần từ 3 đến 100 ký tự.",
         );
-        check.require(
-            text_in(&self.venue_name, 2..=100),
+        check_line(
+            &mut check,
+            &self.venue_name,
+            2..=100,
             "venueName",
             "Tên sân cần từ 2 đến 100 ký tự.",
         );
-        check.require(
-            text_in(&self.district, 2..=60),
+        check_line(
+            &mut check,
+            &self.district,
+            2..=60,
             "district",
             "Khu vực cần từ 2 đến 60 ký tự.",
         );
-        check.require(text_in(&self.city, 2..=60), "city", "Tỉnh/thành cần từ 2 đến 60 ký tự.");
+        check_line(&mut check, &self.city, 2..=60, "city", "Tỉnh/thành cần từ 2 đến 60 ký tự.");
         geo::check_position(&mut check, self.latitude, self.longitude);
         check.require(
             self.starts_at > now && self.starts_at <= now + Duration::days(MAX_DAYS_AHEAD),
@@ -116,13 +126,16 @@ impl Draft {
             "feeFemaleVnd",
             "Chi phí phải từ 0 đến 5.000.000đ.",
         );
-        check.require(
-            self.ball_note.as_deref().is_none_or(|note| text_in(note, 1..=60)),
-            "ballNote",
-            "Loại cầu hoặc bóng tối đa 60 ký tự.",
-        );
+        if let Some(ball_note) = &self.ball_note {
+            let message = "Loại cầu hoặc bóng tối đa 60 ký tự.";
+            check_line(&mut check, ball_note, 1..=60, "ballNote", message);
+        }
         check.finish(self)
     }
+}
+
+pub fn ensure_may_create(active_listings: i64) -> Result<(), ListingError> {
+    if active_listings < MAX_ACTIVE_LISTINGS { Ok(()) } else { Err(ListingError::TooManyListings) }
 }
 
 /// Lý do hủy hoặc báo không tới: người khác sẽ đọc nên không được để trống.
@@ -139,6 +152,8 @@ pub enum ListingError {
     NotHost,
     #[error("Bạn là chủ kèo này rồi.")]
     HostCannotJoin,
+    #[error("Kèo này đang tạm ngừng nhận người.")]
+    Paused,
     #[error("Kèo đã bị hủy.")]
     Cancelled,
     #[error("Kèo đã hết hạn.")]
@@ -161,6 +176,10 @@ pub enum ListingError {
     NotFinished,
     #[error("Yêu cầu này đã được xử lý.")]
     AlreadyDecided,
+    #[error("Bạn đang có 10 kèo chưa kết thúc. Hãy hoàn tất hoặc hủy bớt trước khi đăng thêm.")]
+    TooManyListings,
+    #[error("Bạn đã xin vào kèo này 3 lần nên không gửi thêm được nữa.")]
+    TooManyRequests,
     #[error("Đã qua hạn rút, hãy cho chủ kèo biết lý do bạn không tới được.")]
     ReasonRequired,
 }
@@ -170,6 +189,7 @@ impl ListingError {
         match self {
             Self::NotHost => "NOT_HOST",
             Self::HostCannotJoin => "HOST_CANNOT_JOIN",
+            Self::Paused => "LISTING_PAUSED",
             Self::Cancelled => "LISTING_CANCELLED",
             Self::Expired => "LISTING_EXPIRED",
             Self::Started => "LISTING_STARTED",
@@ -181,6 +201,8 @@ impl ListingError {
             Self::NotConfirmed => "LISTING_NOT_CONFIRMED",
             Self::NotFinished => "MATCH_NOT_FINISHED",
             Self::AlreadyDecided => "REQUEST_ALREADY_DECIDED",
+            Self::TooManyListings => "LISTING_LIMIT",
+            Self::TooManyRequests => "REQUEST_LIMIT",
             Self::ReasonRequired => "REASON_REQUIRED",
         }
     }
@@ -229,6 +251,8 @@ impl ListingStatus {}
 #[derive(Debug, Clone)]
 pub struct Listing {
     pub host_id: Uuid,
+    /// Tài khoản chủ kèo đang bị quản trị khóa.
+    pub host_suspended: bool,
     pub status: ListingStatus,
     pub starts_at: DateTime<Utc>,
     pub cutoff: DateTime<Utc>,
@@ -286,11 +310,23 @@ impl Listing {
         }
     }
 
-    pub fn request(&self, player: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
+    pub fn request(
+        &self,
+        player: Uuid,
+        earlier_requests: i64,
+        now: DateTime<Utc>,
+    ) -> Result<(), ListingError> {
         if self.host_id == player {
             return Err(ListingError::HostCannotJoin);
         }
-        self.ensure_open(now)
+        self.ensure_open(now)?;
+        if self.host_suspended {
+            return Err(ListingError::Paused);
+        }
+        if earlier_requests >= MAX_REQUESTS_PER_LISTING {
+            return Err(ListingError::TooManyRequests);
+        }
+        Ok(())
     }
 
     pub fn accept(
@@ -381,6 +417,18 @@ impl Listing {
         Ok(())
     }
 
+    /// Quản trị hủy được cả trận đã xác nhận và đang diễn ra.
+    pub fn cancel_as_admin(&mut self, now: DateTime<Utc>) -> Result<(), ListingError> {
+        match self.status_at(now) {
+            ListingStatus::Cancelled => return Err(ListingError::Cancelled),
+            ListingStatus::Expired => return Err(ListingError::Expired),
+            ListingStatus::Completed => return Err(ListingError::Started),
+            ListingStatus::Open | ListingStatus::Matched | ListingStatus::Confirmed => {}
+        }
+        self.status = ListingStatus::Cancelled;
+        Ok(())
+    }
+
     pub fn complete(&mut self, actor: Uuid, now: DateTime<Utc>) -> Result<(), ListingError> {
         self.ensure_host(actor)?;
         match self.status_at(now) {
@@ -453,6 +501,7 @@ mod tests {
     fn listing(slots: i32) -> Listing {
         Listing {
             host_id: HOST,
+            host_suspended: false,
             status: ListingStatus::Open,
             starts_at: now() + Duration::hours(3),
             cutoff: now() + Duration::hours(2),
@@ -522,7 +571,7 @@ mod tests {
         accept(&mut game);
         assert_eq!(game.status, ListingStatus::Matched);
         assert_eq!(game.accept(HOST, RequestStatus::Pending, now()), Err(ListingError::Full));
-        assert_eq!(game.request(PLAYER, now()), Err(ListingError::Full));
+        assert_eq!(game.request(PLAYER, 0, now()), Err(ListingError::Full));
     }
 
     #[test]
@@ -531,7 +580,7 @@ mod tests {
         accept(&mut game);
         assert_eq!(game.withdraw(RequestStatus::Accepted, false, now()), Ok(Withdrawal::Free));
         assert_eq!((game.accepted, game.status), (0, ListingStatus::Open));
-        assert!(game.request(PLAYER, now()).is_ok());
+        assert!(game.request(PLAYER, 0, now()).is_ok());
     }
 
     #[test]
@@ -547,7 +596,7 @@ mod tests {
             assert_eq!(game.withdraw(accepted, false, at), Err(ListingError::ReasonRequired));
             assert_eq!(game.withdraw(accepted, true, at), Ok(Withdrawal::Late));
             assert_eq!((game.accepted, game.status), (0, before));
-            assert!(game.request(PLAYER, at).is_err());
+            assert!(game.request(PLAYER, 0, at).is_err());
         }
     }
 
@@ -589,7 +638,7 @@ mod tests {
         let mut open = listing(2);
         accept(&mut open);
         assert!(!open.expire(now()));
-        assert_eq!(open.request(PLAYER, after(2)), Err(ListingError::Expired));
+        assert_eq!(open.request(PLAYER, 0, after(2)), Err(ListingError::Expired));
         assert_eq!(open.confirm(HOST, true, after(2)), Err(ListingError::Expired));
         assert!(open.expire(after(2)));
         assert!(!open.expire(after(2)));
@@ -641,7 +690,50 @@ mod tests {
         assert_eq!(game.accept(PLAYER, RequestStatus::Pending, now()), Err(ListingError::NotHost));
         assert_eq!(game.cancel(PLAYER, now()), Err(ListingError::NotHost));
         assert_eq!(game.ensure_editable(PLAYER, now()), Err(ListingError::NotHost));
-        assert_eq!(game.request(HOST, now()), Err(ListingError::HostCannotJoin));
+        assert_eq!(game.request(HOST, 0, now()), Err(ListingError::HostCannotJoin));
+    }
+
+    #[test]
+    fn listings_and_repeated_requests_are_limited() {
+        assert!(ensure_may_create(9).is_ok());
+        assert_eq!(ensure_may_create(10), Err(ListingError::TooManyListings));
+        let game = listing(1);
+        assert!(game.request(PLAYER, 2, now()).is_ok());
+        assert_eq!(game.request(PLAYER, 3, now()), Err(ListingError::TooManyRequests));
+    }
+
+    #[test]
+    fn single_line_fields_reject_hidden_characters() {
+        let title = |title: &str| {
+            let mut draft = draft();
+            draft.title = title.into();
+            draft.validate(now()).is_ok()
+        };
+        assert!(title("Đá bóng 🤾\u{200d}♀️ tối nay"));
+        for bad in
+            ["Đá bóng\nBcc: x", "Đá \u{202e}gnób tối", "Đá bóng\u{200b} tối", "a\u{200d}b đá bóng"]
+        {
+            assert!(!title(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn admin_can_cancel_a_running_match_but_not_a_finished_one() {
+        let mut game = listing(1);
+        accept(&mut game);
+        game.confirm(HOST, false, now()).unwrap();
+        let mut completed = game.clone();
+        completed.complete(HOST, after(4)).unwrap();
+        assert_eq!(completed.cancel_as_admin(after(4)), Err(ListingError::Started));
+        assert!(game.cancel_as_admin(after(3)).is_ok());
+        assert_eq!(game.cancel_as_admin(after(3)), Err(ListingError::Cancelled));
+    }
+
+    #[test]
+    fn suspended_host_gets_no_new_requests() {
+        let mut game = listing(1);
+        game.host_suspended = true;
+        assert_eq!(game.request(PLAYER, 0, now()), Err(ListingError::Paused));
     }
 
     #[test]
@@ -674,7 +766,7 @@ mod tests {
         assert_eq!(game.clone().cancel(HOST, after(3)), Err(ListingError::Started));
         game.cancel(HOST, now()).unwrap();
         assert_eq!(game.cancel(HOST, now()), Err(ListingError::Cancelled));
-        assert_eq!(game.request(PLAYER, now()), Err(ListingError::Cancelled));
+        assert_eq!(game.request(PLAYER, 0, now()), Err(ListingError::Cancelled));
         assert_eq!(game.complete(HOST, after(9)), Err(ListingError::Cancelled));
     }
 }

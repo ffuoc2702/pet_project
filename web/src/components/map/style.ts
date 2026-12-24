@@ -10,7 +10,9 @@ import type { Polygon } from 'geojson'
 export const VIETNAM_BOUNDS: [west: number, south: number, east: number, north: number] = [
   101, 5.5, 118.5, 24,
 ]
-export const MIN_ZOOM = 4.5
+/** Khung khi xem cả nước: đủ hai đầu đất nước và trọn nhãn hai quần đảo. */
+export const VIETNAM_VIEW: typeof VIETNAM_BOUNDS = [102, 7, 117.8, 23.4]
+export const MIN_ZOOM = 4
 export const MAX_ZOOM = 18
 
 /**

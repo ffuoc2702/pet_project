@@ -46,7 +46,7 @@ export function RadiusCircle({ center, radius }: { center: Point; radius: number
   return null
 }
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Đưa khung nhìn tới vùng tìm, hoặc ôm hết các ghim. Người dùng kéo bản đồ thì giữ nguyên cho tới khi đổi vùng. */
 export function FitView({ points, center, radius }: { points: Point[]; center?: Point; radius?: number }) {
@@ -58,7 +58,7 @@ export function FitView({ points, center, radius }: { points: Point[]; center?: 
   useEffect(() => {
     if (!key) return
     const [west = 0, south = 0, east = 0, north = 0] = key.split(',').map(Number)
-    map.fitBounds([west, south, east, north], { padding: 48, maxZoom: 15, animate: !calm() })
+    map.fitBounds([west, south, east, north], { padding: 48, maxZoom: 13, animate: !calm() })
   }, [map, key])
   return null
 }

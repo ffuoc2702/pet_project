@@ -4,10 +4,10 @@ import { toast } from 'sonner'
 import { DropPin, MapCluster, MapPin } from '@/components/map-pin'
 import { Button } from '@/components/ui/button'
 import { clusterIndex, groupsAt, type Located } from './clusters'
-import { distanceMeters, HO_CHI_MINH_CITY, inServiceArea, type Point } from './geo'
-import { FitView, RadiusCircle } from './map-layers'
+import { boundsOf, densest, distanceMeters, HO_CHI_MINH_CITY, inServiceArea, type Point } from './geo'
+import { calm, FitView, RadiusCircle } from './map-layers'
 import { MapView, Pin, useMap } from './map-view'
-import { MAX_ZOOM } from './style'
+import { MAX_ZOOM, VIETNAM_VIEW } from './style'
 
 /** `label` là câu đầy đủ cho trình đọc màn hình. */
 export type ListingPin = Located & { text: string; label: string }
@@ -23,9 +23,10 @@ type Props = {
 }
 
 export default function ListingMap({ pins, activeId, onSelect, area, onSearchHere }: Props) {
+  const busiest = useMemo(() => densest(pins), [pins])
   return (
-    <MapView label="Bản đồ kèo" center={area ?? pins[0] ?? HO_CHI_MINH_CITY} zoom={11}>
-      <FitView points={pins} center={area} radius={area?.radius} />
+    <MapView label="Bản đồ kèo" center={area ?? busiest[0] ?? HO_CHI_MINH_CITY} zoom={11}>
+      <FitView points={busiest} center={area} radius={area?.radius} />
       {area && (
         <>
           <RadiusCircle center={area} radius={area.radius} />
@@ -36,6 +37,7 @@ export default function ListingMap({ pins, activeId, onSelect, area, onSearchHer
       )}
       <Pins pins={pins} activeId={activeId} onSelect={onSelect} />
       <SearchHere onSearch={onSearchHere} />
+      {busiest.length < pins.length && <ShowAll pins={pins} />}
     </MapView>
   )
 }
@@ -82,6 +84,33 @@ function Pins({ pins, activeId, onSelect }: Pick<Props, 'pins' | 'activeId' | 'o
   })
 }
 
+/** Bản đồ mở ở nơi đông kèo nhất nên phải có đường xem những kèo nằm ngoài khung. */
+function ShowAll({ pins }: { pins: ListingPin[] }) {
+  const { map } = useMap()
+  const [bounds, setBounds] = useState(() => map.getBounds())
+  useEffect(() => {
+    const move = map.on('moveend', () => setBounds(map.getBounds()))
+    return () => move.unsubscribe()
+  }, [map])
+  const hidden = pins.filter((pin) => !bounds.contains([pin.lng, pin.lat])).length
+  if (hidden === 0) return null
+
+  function show() {
+    const [west, south, east, north] = boundsOf(pins)
+    // Kèo trải dài nhiều miền thì hiện cả nước cho dễ định hướng.
+    const wide = north - south > 5
+    map.fitBounds(wide ? VIETNAM_VIEW : [west, south, east, north], {
+      padding: wide ? 0 : 48,
+      animate: !calm(),
+    })
+  }
+  return (
+    <Button variant="outline" className="absolute top-3 left-3 bg-popover shadow-float" onClick={show}>
+      Còn {hidden} kèo nơi khác
+    </Button>
+  )
+}
+
 function SearchHere({ onSearch }: { onSearch: Props['onSearchHere'] }) {
   const { map } = useMap()
   const [moved, setMoved] = useState(false)
@@ -109,7 +138,7 @@ function SearchHere({ onSearch }: { onSearch: Props['onSearchHere'] }) {
     onSearch({ lat, lng }, radius)
   }
   return (
-    <div className="pointer-events-none absolute inset-x-14 top-3 flex justify-center">
+    <div className="pointer-events-none absolute inset-x-14 top-17 flex justify-center">
       <Button className="pointer-events-auto shadow-float" onClick={search}>
         <MapPinned aria-hidden="true" />
         Tìm ở khu vực này

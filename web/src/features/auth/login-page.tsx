@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { api, ApiError, messageOf, unwrap } from '@/lib/api'
 import { setSession, useSession } from '@/lib/session'
 import { AuthLayout, useReturnState } from './auth-layout'
+import { rememberPassword } from './typed-password'
 
 type Values = { email: string; password: string }
 
@@ -22,7 +23,9 @@ export function LoginPage() {
       setSession(await unwrap(api.POST('/api/auth/login', { body: values })))
     } catch (error) {
       if (error instanceof ApiError && error.code === 'EMAIL_NOT_VERIFIED') {
-        await api.POST('/api/auth/resend-code', { body: { email: values.email } })
+        // Gửi hỏng thì trang sau vẫn có nút gửi lại.
+        await api.POST('/api/auth/resend-code', { body: { email: values.email } }).catch(() => undefined)
+        rememberPassword(values.email, values.password)
         navigate('/verify-email', { state: { ...back, email: values.email } })
         return
       }

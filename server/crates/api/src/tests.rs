@@ -1,5 +1,6 @@
 //! Test đi qua HTTP thật của router với PostgreSQL thật; mỗi test có database riêng.
 
+mod admin;
 mod lifecycle;
 mod notifications;
 mod places;
@@ -40,12 +41,12 @@ struct Reply {
 
 impl Api {
     fn new(db: PgPool) -> Self {
-        Self::with_photon(db, "")
+        Self::with_config(db, |_| {})
     }
 
-    fn with_photon(db: PgPool, photon_url: &str) -> Self {
+    fn with_config(db: PgPool, change: impl FnOnce(&mut Config)) -> Self {
         let mailbox = Arc::<MemoryMailbox>::default();
-        let config = Config {
+        let mut config = Config {
             database_url: String::new(),
             jwt_secret: "test-secret-test-secret-test-secret".into(),
             code_pepper: "test-pepper-test-pepper-test-pepper".into(),
@@ -54,10 +55,12 @@ impl Api {
             bind_addr: ([127, 0, 0, 1], 0).into(),
             cookie_secure: true,
             trust_proxy: false,
-            photon_url: photon_url.into(),
+            require_email_verification: true,
+            photon_url: String::new(),
             public_url: "https://keo.test".into(),
             web_dist: None,
         };
+        change(&mut config);
         let places = Places::new(&config.photon_url).unwrap();
         let state = AppState::new(db.clone(), Mailer::Memory(mailbox.clone()), places, config);
         Self { router: http::app(state.clone()), db, mailbox, state }
@@ -113,7 +116,7 @@ impl Api {
         let register = json!({"email": email, "password": PASSWORD, "displayName": name});
         let reply = self.post("/api/auth/register", Auth::None, register).await;
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
-        let verify = json!({"email": email, "code": self.last_code().await});
+        let verify = json!({"email": email, "code": self.last_code().await, "password": PASSWORD});
         let reply = self.post("/api/auth/verify-email", Auth::None, verify).await;
         assert_eq!(reply.status, StatusCode::OK);
         reply.body["accessToken"].as_str().unwrap().to_owned()
@@ -206,7 +209,8 @@ async fn registration_requires_verified_email(db: PgPool) {
     let duplicate = api.post("/api/auth/register", Auth::None, body).await;
     assert_eq!(duplicate.body["code"], "EMAIL_TAKEN");
 
-    let verify = json!({"email": "an@example.com", "code": api.last_code().await});
+    let verify =
+        json!({"email": "an@example.com", "code": api.last_code().await, "password": PASSWORD});
     let session = api.post("/api/auth/verify-email", Auth::None, verify.clone()).await;
     assert_eq!(session.body["user"]["email"], "an@example.com");
     let reused = api.post("/api/auth/verify-email", Auth::None, verify).await;
@@ -214,6 +218,27 @@ async fn registration_requires_verified_email(db: PgPool) {
 
     let token = session.body["accessToken"].as_str().unwrap();
     assert_eq!(api.get("/api/auth/me", Auth::Token(token)).await.body["displayName"], "An");
+}
+
+#[sqlx::test]
+async fn verification_can_be_switched_off_and_on_again(db: PgPool) {
+    let body = json!({"email": "an@example.com", "password": PASSWORD, "displayName": "An"});
+    let relaxed = Api::with_config(db.clone(), |config| config.require_email_verification = false);
+    let register = relaxed.post("/api/auth/register", Auth::None, body).await;
+    assert_eq!(register.status, StatusCode::NO_CONTENT);
+    let codes = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM email_codes");
+    assert_eq!(codes.fetch_one(&db).await.unwrap(), 0);
+    assert_eq!(relaxed.login("sai-mat-khau").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(relaxed.login(PASSWORD).await.status, StatusCode::OK);
+
+    // Đặt lại mật khẩu vẫn phải có mã.
+    let reset = json!({"email": "an@example.com", "code": "000000", "password": "mat-khau-moi-1"});
+    let reply = relaxed.post("/api/auth/reset-password", Auth::None, reset).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Bật lại công tắc: tài khoản chưa xác minh bị yêu cầu xác minh.
+    let strict = Api::new(db);
+    assert_eq!(strict.login(PASSWORD).await.body["code"], "EMAIL_NOT_VERIFIED");
 }
 
 #[sqlx::test]
@@ -231,22 +256,82 @@ async fn code_dies_after_five_wrong_attempts(db: PgPool) {
     let body = json!({"email": "an@example.com", "password": PASSWORD, "displayName": "An"});
     api.post("/api/auth/register", Auth::None, body).await;
     for _ in 0..5 {
-        let wrong = json!({"email": "an@example.com", "code": "khong-phai"});
+        let wrong = json!({"email": "an@example.com", "code": "khong-phai", "password": PASSWORD});
         api.post("/api/auth/verify-email", Auth::None, wrong).await;
     }
-    let right = json!({"email": "an@example.com", "code": api.last_code().await});
+    let right =
+        json!({"email": "an@example.com", "code": api.last_code().await, "password": PASSWORD});
     let reply = api.post("/api/auth/verify-email", Auth::None, right).await;
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test]
-async fn five_wrong_passwords_lock_the_account(db: PgPool) {
+async fn guessing_is_limited_per_network_without_locking_the_owner_out(db: PgPool) {
     let api = Api::new(db);
     api.user("an").await;
-    for _ in 0..5 {
-        assert_eq!(api.login("sai-mat-khau").await.status, StatusCode::UNAUTHORIZED);
+    let guess = async |email: &str, ip: [u8; 4], password: &str| {
+        let body = json!({"email": email, "password": password});
+        let request = Request::post("/api/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(ConnectInfo(SocketAddr::from((ip, 1))))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        api.router.clone().oneshot(request).await.unwrap().status().as_u16()
+    };
+    // Gửi song song: không request nào được lọt quá ngưỡng, và email lạ cho kết quả giống hệt.
+    for email in ["an@example.com", "la@example.com"] {
+        let sent = (0..8).map(|_| guess(email, [9, 9, 9, 9], "sai-mat-khau"));
+        let mut statuses = Vec::new();
+        let mut running: Vec<_> = sent.map(Box::pin).collect();
+        std::future::poll_fn(|cx| {
+            running.retain_mut(|call| match call.as_mut().poll(cx) {
+                std::task::Poll::Ready(status) => {
+                    statuses.push(status);
+                    false
+                }
+                std::task::Poll::Pending => true,
+            });
+            if running.is_empty() { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }
+        })
+        .await;
+        statuses.sort_unstable();
+        assert_eq!(statuses, [401, 401, 401, 401, 401, 429, 429, 429], "{email}");
     }
-    assert_eq!(api.login(PASSWORD).await.body["code"], "ACCOUNT_LOCKED");
+    assert_eq!(guess("an@example.com", [9, 9, 9, 9], PASSWORD).await, 429);
+    assert_eq!(guess("an@example.com", [8, 8, 8, 8], PASSWORD).await, 200);
+}
+
+#[sqlx::test]
+async fn someone_elses_early_registration_does_not_own_the_account(db: PgPool) {
+    let api = Api::new(db);
+    let body = json!({"email": "an@example.com", "password": PASSWORD, "displayName": "Kẻ gian"});
+    api.post("/api/auth/register", Auth::None, body).await;
+    let code = api.last_code().await;
+    let verify = json!({"email": "an@example.com", "code": code, "password": "mat-khau-cua-toi"});
+    let reply = api.post("/api/auth/verify-email", Auth::None, verify).await;
+    assert!(reply.body["errors"]["password"].is_string());
+    assert_eq!(api.login(PASSWORD).await.body["code"], "EMAIL_NOT_VERIFIED");
+}
+
+#[sqlx::test]
+async fn responses_carry_security_headers(db: PgPool) {
+    let api = Api::new(db);
+    let headers = async |path: &str| {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        api.router.clone().oneshot(request).await.unwrap().headers().clone()
+    };
+    let private = headers("/api/listings").await;
+    for name in [
+        "content-security-policy",
+        "x-content-type-options",
+        "referrer-policy",
+        "strict-transport-security",
+    ] {
+        assert!(private.contains_key(name), "{name}");
+    }
+    assert_eq!(private["cache-control"], "no-store");
+    assert!(!headers("/api/sports").await.contains_key("cache-control"));
+    assert!(headers("/khong-co").await.contains_key("content-security-policy"));
 }
 
 #[sqlx::test]
@@ -481,17 +566,34 @@ async fn data_postgres_cannot_store_is_a_client_error(db: PgPool) {
     let nul = "xin\0chào";
     let register = json!({"email": "x@example.com", "password": PASSWORD, "displayName": nul});
     let reply = api.post("/api/auth/register", Auth::None, register).await;
-    assert_eq!(reply.body["code"], "BAD_REQUEST");
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let (host, player) = (api.user("chu").await, api.user("khach").await);
     let id = api.listing(&host, json!({})).await;
     let path = format!("/api/listings/{id}");
     for field in ["title", "note", "contact", "ballNote"] {
         let reply = api.call(Method::PATCH, &path, Auth::Token(&host), json!({field: nul})).await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{field}");
+        assert!(reply.status.is_client_error(), "{field}: {}", reply.status);
     }
     let join = api.act(&id, "requests", &player, json!({"message": nul})).await;
     let cancel = api.act(&id, "cancel", &host, json!({"reason": nul})).await;
     assert_eq!((join.status, cancel.status), (StatusCode::BAD_REQUEST, StatusCode::BAD_REQUEST));
     assert_eq!(api.detail(&id, &host).await["status"], "open");
+}
+
+#[sqlx::test]
+async fn account_name_is_editable_with_the_registration_rules(db: PgPool) {
+    let api = Api::new(db);
+    let token = api.user("an").await;
+    let patch =
+        async |body: Value| api.call(Method::PATCH, "/api/me", Auth::Token(&token), body).await;
+    for bad in ["", "A", "Minh\u{202e}Anh"] {
+        let reply = patch(json!({"displayName": bad})).await;
+        assert!(reply.body["errors"]["displayName"].is_string(), "{bad:?}");
+    }
+    let me = patch(json!({"displayName": "  Minh Anh "})).await.body;
+    assert_eq!((&me["displayName"], &me["emailNotifications"]), (&json!("Minh Anh"), &json!(true)));
+    // Gửi thêm trường nội bộ không có tác dụng.
+    let me = patch(json!({"isAdmin": true, "emailNotifications": false})).await.body;
+    assert_eq!((&me["displayName"], &me["isAdmin"]), (&json!("Minh Anh"), &json!(false)));
 }
