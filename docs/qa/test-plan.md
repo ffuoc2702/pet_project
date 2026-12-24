@@ -23,7 +23,8 @@ Lệnh này tạo lại database `matching_qa`, bật API ở 18080, Photon gi�
 | `E2E_API_PORT`, `E2E_WEB_PORT` | Đổi cổng; Photon giả dùng cổng API + 1 |
 | `E2E_DATABASE` | Đổi database; tên phải bắt đầu bằng `matching_qa` vì bị xóa mỗi lần chạy |
 
-`test.fail(..., 'QA-xx')` là lỗi đã biết. Sửa xong thì ca đó báo "Expected to fail, but passed": xóa dòng `test.fail` và đóng lỗi.
+Mặc định tắt xác minh email khi đăng ký. Chạy với xác minh: `REQUIRE_EMAIL_VERIFICATION=true npm run e2e -- session`.
+Nền bản đồ và dịch vụ địa điểm là bản giả nên test không gọi mạng ngoài.
 Trạng thái theo giờ được dựng bằng cách sửa mốc giờ trong `matching_qa`, không chờ thật.
 
 ## Ưu tiên
@@ -196,14 +197,14 @@ phạm, xóa tài khoản, D11. Trong MVP chỉ kiểm rằng giao diện không
 
 | File | Nội dung |
 |---|---|
-| `auth.api.spec.ts` | Mã xác minh, phiên, cookie, đổi mật khẩu, giới hạn tần suất |
-| `listings.api.spec.ts` | Quyền, truy cập chéo, liên hệ, tranh chấp, giờ, biên dữ liệu |
-| `errors.api.spec.ts` | Dữ liệu hỏng và định dạng lỗi |
-| `session.spec.ts` | Đổi tài khoản trên cùng tab, đăng xuất khi mất mạng |
-| `listing-pages.spec.ts` | Lỗi form, bấm đúp, 360px, múi giờ, bàn phím |
-| `join-a-game.spec.ts` | Luồng chính |
+| `main-flow.spec.ts` | Tạo kèo có ghim, tìm trên danh sách và bản đồ, xin, nhận, xác nhận, liên hệ, hoàn tất; chốt thiếu người; báo không tới; hủy; hết hạn |
+| `listing-pages.spec.ts` | Lỗi form, giờ Việt Nam, chọn sân, dịch vụ địa điểm hỏng, khôi phục nháp, sửa kèo, 360px, bàn phím |
+| `session.spec.ts` | Đăng ký rồi quay lại trang cũ, quên mật khẩu, đổi tài khoản cùng tab, đăng xuất khi mất mạng |
+| `listings.api.spec.ts` | Quyền, truy cập chéo, liên hệ, biên dữ liệu |
+| `auth.api.spec.ts`, `errors.api.spec.ts` | Token giả, cookie, dữ liệu hỏng, định dạng lỗi |
 
-Các ca còn lại ở trên chưa viết; viết khi từng giai đoạn bàn giao.
+Tranh chấp, giới hạn số kèo và yêu cầu, nội dung thông báo, nhắc hẹn và worker do test của server lo, không lặp lại ở e2e.
+Theo dõi kèo, quản trị, trang thông báo và phần chủ quyền trên bản đồ (M-20, M-21) chưa có ca e2e.
 
 ## Đề xuất cho CI
 

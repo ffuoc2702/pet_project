@@ -44,27 +44,15 @@ const probes: Record<string, () => ReturnType<typeof call>> = {
       { token: (await newUser()).token },
     ),
 }
-/** Lỗi đã ghi trong docs/qa/bugs.md. Sửa xong thì test báo "Expected to fail, but passed": xóa dòng ở đây. */
-const known: Record<string, string> = {
-  'sai phương thức': 'QA-09',
-  'body quá 64KB': 'QA-09',
-  'NUL trong tìm kiếm': 'QA-04',
-  'NUL trong mã môn': 'QA-04',
-  'NUL trong tiêu đề': 'QA-04',
-  'NUL trong tên hiển thị': 'QA-04',
-  'NUL trong lời nhắn': 'QA-04',
-}
 for (const [name, probe] of Object.entries(probes)) {
   test(`lỗi 4xx dạng Problem: ${name}`, async () => {
     const reply = await probe()
-    test.fail(name in known, known[name])
     expectProblem(reply, name)
   })
 }
 
 for (const to of ['0001-01-01T00:00:00Z', '-100000-01-01T00:00:00Z', '%2B200000-01-01T00:00:00Z']) {
   test(`ngày cực trị trong bộ lọc không làm hỏng server: to=${to}`, async () => {
-    test.fail(to.startsWith('-'), 'QA-04')
     expect((await call('GET', `/api/listings?to=${to}`)).status).toBeLessThan(500)
   })
 }

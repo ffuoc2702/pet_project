@@ -9,7 +9,6 @@ import {
   requestIds,
   type User,
 } from './support/api.ts'
-import { sql } from './support/db.ts'
 
 let host: User, player: User, stranger: User
 test.beforeAll(async () => {
@@ -82,61 +81,6 @@ test('khách, người lạ và người đang chờ không thấy liên hệ; k
     expect(JSON.stringify(reply.body)).not.toContain('@example.com')
   }
   const search = await call('GET', `/api/listings?q=${encodeURIComponent('BI-MAT-LIEN-HE')}`)
-  expect(search.body.total).toBe(0)
-})
-
-test('một người gửi 8 yêu cầu cùng lúc chỉ có một yêu cầu', async () => {
-  const id = await newListing(host)
-  const replies = await Promise.all(Array.from({ length: 8 }, () => join(id, player)))
-  expect(replies.filter((reply) => reply.status === 204)).toHaveLength(1)
-  expect(await requestIds(id, host)).toHaveLength(1)
-})
-
-test('tranh chỗ cuối: chỉ một người được nhận và số chỗ khớp', async () => {
-  const id = await newListing(host, { slots: 1 })
-  await Promise.all([join(id, player), join(id, stranger)])
-  const requests = await requestIds(id, host)
-  const replies = await Promise.all(requests.map((request) => act(host, `${id}/requests/${request}/accept`)))
-  expect(replies.map((reply) => reply.status).sort()).toEqual([204, 409])
-  expect((await call('GET', `/api/listings/${id}`)).body.accepted).toBe(1)
-})
-
-test('duyệt và rút cùng lúc không làm lệch số chỗ', async () => {
-  for (let round = 0; round < 5; round++) {
-    const id = await newListing(host)
-    await join(id, player)
-    const [request] = await requestIds(id, host)
-    await Promise.all([
-      act(host, `${id}/requests/${request}/accept`),
-      act(player, `${id}/requests/withdraw`),
-      act(player, `${id}/requests/withdraw`),
-    ])
-    expect(
-      sql(`SELECT accepted = (SELECT count(*) FROM join_requests r WHERE r.listing_id = l.id
-             AND r.status = 'accepted') FROM listings l WHERE id = '${id}'`),
-    ).toBe('t')
-  }
-})
-
-test('sau giờ chơi mọi thao tác bị từ chối và kèo rời danh sách', async () => {
-  const id = await newListing(host, { title: 'Kèo đã qua giờ' })
-  await join(id, player)
-  const [request] = await requestIds(id, host)
-  sql(
-    `UPDATE listings SET starts_at = now() - interval '1 second', cutoff = now() - interval '1 second' WHERE id = '${id}'`,
-  )
-  const replies = await Promise.all([
-    join(id, stranger),
-    act(host, `${id}/requests/${request}/accept`),
-    act(host, `${id}/requests/${request}/reject`),
-    act(player, `${id}/requests/withdraw`),
-    act(host, `${id}/cancel`, { reason: 'trễ rồi' }),
-  ])
-  expect(replies.map((reply) => reply.status)).toEqual(Array(5).fill(409))
-  const search = await call(
-    'GET',
-    `/api/listings?q=${encodeURIComponent('Kèo đã qua giờ')}&from=2020-01-01T00:00:00Z`,
-  )
   expect(search.body.total).toBe(0)
 })
 

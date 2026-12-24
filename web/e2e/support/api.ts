@@ -57,14 +57,17 @@ export type User = { id: string; name: string; email: string; token: string; coo
 
 export async function newUser(name = 'Người chơi'): Promise<User> {
   const email = uniqueEmail()
-  const registered = await call('POST', '/api/auth/register', {
-    email,
-    password: PASSWORD,
-    displayName: name,
-  })
-  if (registered.status !== 204) throw new Error(`đăng ký lỗi ${registered.status}`)
-  const session = await call('POST', '/api/auth/verify-email', { email, code: await codeFor(email) })
-  if (session.status !== 200) throw new Error(`xác minh lỗi ${session.status}`)
+  const credentials = { email, password: PASSWORD }
+  // Một IP cho cả lượt đăng ký; mỗi người một IP để giới hạn tần suất không chặn cả bộ test.
+  const ip = randomIp()
+  let session = await call('POST', '/api/auth/register', { ...credentials, displayName: name }, { ip })
+  if (session.status >= 300) throw new Error(`đăng ký lỗi ${session.status}`)
+  if (!session.body.accessToken) session = await call('POST', '/api/auth/login', credentials, { ip })
+  if (session.body.code === 'EMAIL_NOT_VERIFIED') {
+    const code = await codeFor(email)
+    session = await call('POST', '/api/auth/verify-email', { ...credentials, code }, { ip })
+  }
+  if (session.status !== 200) throw new Error(`đăng nhập lỗi ${session.status}`)
   return {
     id: session.body.user.id,
     name,
@@ -76,9 +79,7 @@ export async function newUser(name = 'Người chơi'): Promise<User> {
 
 export const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString()
 
-/** Đủ trường cho hợp đồng mới; bản API cũ bỏ qua trường lạ. */
 export const listingBody = (change: { startsAt?: string } & Record<string, unknown> = {}) => ({
-  mode: 'find_players',
   latitude: 10.7296,
   longitude: 106.7218,
   cutoff: change.startsAt ?? inHours(23),

@@ -2,25 +2,24 @@
 
 Bản kiểm tra: commit `2352554`, chạy trên bản chụp riêng (`git archive`), không lẫn file đang sửa. Mức độ: **cao** là lộ
 thông tin, mất dữ liệu, vượt quyền; **vừa** là chặn hoặc gây hiểu sai một việc chính; **thấp** là còn lại.
-Mỗi lỗi có ca hồi quy trong `web/e2e` được đánh dấu `test.fail(..., 'QA-xx')`, trừ khi ghi khác.
-
-Không ghi ở đây vì đã biết và đang sửa: liên hệ mở ngay khi được nhận, không xin lại được sau khi bị từ chối.
+Kiểm lại lúc 23:20 ngày 24/12/2026 trên thư mục làm việc (sau `ceab8d6`): 11 lỗi đã sửa, QA-10 còn một phần, QA-11 chưa chạy thử. QA-01 đến
+QA-09 có ca hồi quy trong `web/e2e`; QA-10, QA-12, QA-13 kiểm bằng tay. Phần mô tả bên dưới là hiện tượng ở bản `2352554`.
 
 | Mã | Mức | Tóm tắt | Phụ trách | Trạng thái |
 |---|---|---|---|---|
-| QA-01 | Cao | Người đăng nhập sau thấy "Kèo của tôi" của người trước | Frontend | Đã giao |
-| QA-02 | Vừa | Chọn giờ đã qua: không báo sai ở đâu | Frontend | Mở |
-| QA-03 | Vừa | Đăng xuất lúc mất mạng: báo như đã thoát nhưng phiên còn sống | Frontend | Mở |
-| QA-04 | Vừa | Ký tự NUL và ngày cực trị làm API trả 500 | Backend | Mở |
-| QA-05 | Vừa | Link dài trong ghi chú làm trang kèo tràn ngang ở 360px | Frontend | Mở |
-| QA-06 | Vừa | Hết phiên khi đang nhập kèo thì mất hết nội dung | Frontend | Mở |
-| QA-07 | Thấp | Giờ chơi đổi theo múi giờ của máy | Frontend, BA chốt | Mở |
-| QA-08 | Thấp | Duyệt bằng bàn phím thì mất focus | Frontend | Mở |
-| QA-09 | Thấp | Lỗi 405 và 413 không đúng định dạng Problem | Backend | Mở |
-| QA-10 | Thấp | Trang ngoài phạm vi báo "Chưa có kèo nào đang mở" | Frontend | Mở |
-| QA-11 | Thấp | "Kèo của tôi" cắt ở 50 kèo mà không báo | Backend | Mở |
-| QA-12 | Thấp | Tên hiển thị toàn ký tự vô hình được chấp nhận | Backend | Mở |
-| QA-13 | Thấp | Trang 404 không có tiêu đề cấp 1; logo cao 28px | Designer | Mở |
+| QA-01 | Cao | Người đăng nhập sau thấy "Kèo của tôi" của người trước | Frontend | Đã sửa |
+| QA-02 | Vừa | Chọn giờ đã qua: không báo sai ở đâu | Frontend | Đã sửa |
+| QA-03 | Vừa | Đăng xuất lúc mất mạng: báo như đã thoát nhưng phiên còn sống | Frontend | Đã sửa |
+| QA-04 | Vừa | Ký tự NUL và ngày cực trị làm API trả 500 | Backend | Đã sửa |
+| QA-05 | Vừa | Link dài trong ghi chú làm trang kèo tràn ngang ở 360px | Frontend | Đã sửa |
+| QA-06 | Vừa | Hết phiên khi đang nhập kèo thì mất hết nội dung | Frontend | Đã sửa |
+| QA-07 | Thấp | Giờ chơi đổi theo múi giờ của máy | Frontend, BA chốt | Đã sửa |
+| QA-08 | Thấp | Duyệt bằng bàn phím thì mất focus | Frontend | Đã sửa |
+| QA-09 | Thấp | Lỗi 405 và 413 không đúng định dạng Problem | Backend | Đã sửa |
+| QA-10 | Thấp | `/listings/abc` hiện lỗi định dạng kèm "Thử lại" vô ích | Frontend | Còn một phần |
+| QA-11 | Thấp | "Kèo của tôi" cắt ở 50 kèo mà không báo | Backend | Có phân trang trong hợp đồng API, chưa chạy thử |
+| QA-12 | Thấp | Tên hiển thị toàn ký tự vô hình được chấp nhận | Backend | Đã sửa |
+| QA-13 | Thấp | Trang 404 không có tiêu đề cấp 1; logo cao 28px | Designer | Đã sửa |
 
 ## QA-01 (cao): lộ dữ liệu giữa hai tài khoản trên cùng tab
 
@@ -58,8 +57,6 @@ Tạo kèo, điền đủ, chọn ngày 01/01/2020, bấm "Đăng kèo".
 - `GET /api/listings?to=-100000-01-01T00:00:00Z`: 500 (`timestamp out of range`).
 - **Mong đợi:** 400 hoặc 422. Khách chưa đăng nhập cũng gọi được, mỗi lần ghi một dòng lỗi hệ thống.
 
-Lỗi còn trong binary API đang viết lúc 22:53 ngày 24/12.
-
 ## QA-05 (vừa): tràn ngang ở 360px
 
 Ghi chú chứa link Google Maps dài, mở trang kèo ở 360px: trang rộng hơn màn hình 371px. Chữ dài liền trong các ô khác (sân,
@@ -86,17 +83,8 @@ tới dòng vừa duyệt hoặc yêu cầu kế tiếp.
 
 ## QA-10 đến QA-13 (thấp), chưa có ca tự động
 
-- **QA-10:** `/?page=999` báo "Chưa có kèo nào đang mở" dù có kèo. `/?page=1.5`, `/?level=1.5` và `/listings/abc` hiện "Dữ liệu
+- **QA-10:** (nay chỉ còn `/listings/abc`; nên hiện như kèo không xem được) `/?page=999` báo "Chưa có kèo nào đang mở" dù có kèo. `/?page=1.5`, `/?level=1.5` và `/listings/abc` hiện "Dữ liệu
   gửi lên không đúng định dạng" kèm nút "Thử lại" không giúp được gì.
 - **QA-11:** tạo 60 kèo, `GET /api/me/listings` trả 50, không có tổng số hay phân trang.
 - **QA-12:** đăng ký với tên gồm ba ký tự `U+200B` trả 204; tên hiện ra trống.
 - **QA-13:** axe báo thiếu `h1` ở trang không tìm thấy. Vùng chạm logo cao 28px, dưới mức 44px của dự án.
-
-## Quan sát chuyển cho agent bảo mật
-
-Không tự xếp là lỗi, cần đánh giá:
-
-- 5 lần gõ sai mật khẩu khóa tài khoản 15 phút cả với mật khẩu đúng, nên người ngoài khóa được tài khoản người khác.
-  Mã `ACCOUNT_LOCKED` chỉ xuất hiện với email có thật.
-- Tạo 60 kèo liên tiếp từ một tài khoản đều thành công: ngoài `/api/auth` chưa có giới hạn tần suất.
-- Phản hồi API không có `X-Content-Type-Options`, CSP hay `X-Frame-Options`.
