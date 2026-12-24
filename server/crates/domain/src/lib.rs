@@ -3,6 +3,11 @@
 pub mod account;
 pub mod geo;
 pub mod listing;
+pub mod watch;
+
+/// Việt Nam dùng một múi giờ quanh năm, không có giờ mùa hè.
+pub const VIETNAM: chrono::FixedOffset =
+    chrono::FixedOffset::east_opt(7 * 3600).expect("độ lệch hợp lệ");
 
 /// Một trường nhập liệu không hợp lệ. `field` trùng tên trường trong JSON của API.
 #[derive(Debug, Clone, PartialEq, Eq)]

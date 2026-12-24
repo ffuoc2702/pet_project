@@ -8,32 +8,47 @@ use crate::{http::AppState, mail::MailError, settings};
 
 const BATCH: usize = 50;
 
+/// Nơi người nhận tắt loại thư này.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OptOut {
+    /// Công tắc chung trong trang tài khoản.
+    Account,
+    /// Công tắc riêng của từng theo dõi.
+    Watch,
+}
+
 pub struct Draft<'a> {
     pub subject: &'a str,
     pub body: String,
+    pub opt_out: OptOut,
     pub listing_id: Option<Uuid>,
     /// Chỉ gửi khi kèo còn ở trạng thái này.
     pub only_while: Option<&'a str>,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-/// Bỏ qua người chưa xác minh email hoặc đã tắt email.
+/// Bỏ qua người chưa xác minh email, đã tắt loại thư này hoặc đang bị khóa.
 pub async fn enqueue(
     db: &mut PgConnection,
     recipients: &[Uuid],
     draft: Draft<'_>,
 ) -> Result<(), sqlx::Error> {
+    let hint = match draft.opt_out {
+        OptOut::Account => "Bạn có thể tắt email này trong trang tài khoản.",
+        OptOut::Watch => "Bạn có thể tắt email này trong trang Theo dõi.",
+    };
     sqlx::query!(
         "INSERT INTO emails (user_id, subject, body, listing_id, only_while, expires_at)
          SELECT id, $2, $3, $4, $5, $6 FROM users
-         WHERE id = ANY($1) AND email_verified AND email_notifications
+         WHERE id = ANY($1) AND email_verified AND (email_notifications OR $7)
                AND suspended_at IS NULL",
         recipients,
         draft.subject,
-        draft.body + "\n\nBạn có thể tắt email này trong trang tài khoản.",
+        format!("{}\n\n{hint}", draft.body),
         draft.listing_id,
         draft.only_while,
         draft.expires_at,
+        draft.opt_out == OptOut::Watch,
     )
     .execute(db)
     .await?;

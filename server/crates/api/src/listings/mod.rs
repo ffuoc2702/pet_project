@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::{
     auth::{AuthUser, MaybeUser, is_admin},
     error::{ApiError, Problem},
-    http::{AppState, Json as Body, Path, Query},
+    http::{AppState, Json as Body, Path, Query, present},
     notifications::{self, Notice},
     settings,
 };
@@ -136,11 +136,6 @@ pub struct EditListing {
     gender: Option<Gender>,
     ball_note: Option<String>,
     court_booked: Option<bool>,
-}
-
-/// Phân biệt gửi `null` (xóa giá trị) với không gửi (giữ nguyên).
-fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<i32>>, D::Error> {
-    Option::deserialize(value).map(Some)
 }
 
 impl EditListing {

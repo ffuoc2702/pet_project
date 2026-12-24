@@ -4,6 +4,7 @@ mod admin;
 mod lifecycle;
 mod notifications;
 mod places;
+mod watches;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -596,4 +597,12 @@ async fn account_name_is_editable_with_the_registration_rules(db: PgPool) {
     // Gửi thêm trường nội bộ không có tác dụng.
     let me = patch(json!({"isAdmin": true, "emailNotifications": false})).await.body;
     assert_eq!((&me["displayName"], &me["isAdmin"]), (&json!("Minh Anh"), &json!(false)));
+}
+
+#[sqlx::test]
+async fn rate_limited_endpoints_work_behind_a_proxy_without_the_header(db: PgPool) {
+    let api = Api::with_config(db, |config| config.trust_proxy = true);
+    let body = json!({"email": "la@example.com", "password": "sai-mat-khau"});
+    let reply = api.post("/api/auth/login", Auth::None, body).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }

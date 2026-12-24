@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sport_code, format_code, place_name, latitude, longitude, radius_meters, from_date,\n                to_date, send_email, is_paused\n         FROM watches WHERE id = $1 AND user_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sport_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "sport_code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "format_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "format_code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "place_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "place_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "latitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "latitude"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "longitude",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "longitude"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "radius_meters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "radius_meters"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "from_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "from_date"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "to_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "to_date"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "send_email",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "send_email"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_paused",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "watches",
+            "name": "is_paused"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e594f7c6cf42a25c7a8f26385e29b8ed9c4a2884f76407fadc4ca35f6e181dcd"
+}

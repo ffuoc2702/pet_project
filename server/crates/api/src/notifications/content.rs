@@ -1,9 +1,7 @@
 //! Lời văn của thông báo. Không bao giờ chứa cách liên hệ, email hay lời nhắn của người khác.
 
-use chrono::{DateTime, Datelike, FixedOffset, Utc};
-
-/// Việt Nam dùng một múi giờ quanh năm, không có giờ mùa hè.
-const VIETNAM: FixedOffset = FixedOffset::east_opt(7 * 3600).expect("độ lệch hợp lệ");
+use chrono::{DateTime, Datelike, Utc};
+use domain::VIETNAM;
 
 pub struct Subject {
     pub title: String,
@@ -179,6 +177,23 @@ impl Notice<'_> {
     }
 }
 
+pub fn watch_match(sport: &str, name: &str, starts_at: DateTime<Utc>, meters: i32) -> Text {
+    let (start, distance) = (clock(starts_at), distance(meters));
+    Text {
+        kind: "watch_match",
+        title: "Có kèo hợp với bạn",
+        body: format!("Có kèo {sport} hợp với bạn: \"{name}\", {start}, cách {distance}."),
+    }
+}
+
+/// Ví dụ: `850 m`, `2,3 km`.
+fn distance(meters: i32) -> String {
+    if meters < 1_000 {
+        return format!("{meters} m");
+    }
+    format!("{:.1} km", f64::from(meters) / 1_000.0).replace('.', ",")
+}
+
 /// Ví dụ: `19:00, Thứ Bảy 26/12`.
 pub fn clock(at: DateTime<Utc>) -> String {
     let local = at.with_timezone(&VIETNAM);
@@ -190,6 +205,11 @@ pub fn clock(at: DateTime<Utc>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distance_switches_to_kilometres() {
+        assert_eq!([0, 999, 1_000, 2_349].map(distance), ["0 m", "999 m", "1,0 km", "2,3 km"]);
+    }
 
     #[test]
     fn clock_uses_vietnam_time_and_weekday() {

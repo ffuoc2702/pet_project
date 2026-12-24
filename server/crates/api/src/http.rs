@@ -33,7 +33,7 @@ use crate::{
     mail::Mailer,
     notifications,
     places::{self, Places},
-    sports,
+    sports, watches,
 };
 
 #[derive(Clone)]
@@ -79,6 +79,15 @@ pub struct Path<T>(pub T);
 #[from_request(via(axum::extract::Query), rejection(ApiError))]
 pub struct Query<T>(pub T);
 
+/// Phân biệt gửi `null` (xóa giá trị) với không gửi (giữ nguyên).
+pub fn present<'de, T, D>(value: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    serde::Deserialize::deserialize(value).map(Some)
+}
+
 #[derive(OpenApi)]
 #[openapi(info(title = "Matching Sports API", version = "1"))]
 struct ApiDoc;
@@ -91,6 +100,7 @@ fn api_routes(trust_proxy: bool) -> OpenApiRouter<AppState> {
         .nest("/api/places", places::routes(trust_proxy))
         .nest("/api/admin", admin::routes())
         .nest("/api/notifications", notifications::routes())
+        .nest("/api/watches", watches::routes())
         .nest("/api/me", listings::my_routes().merge(auth::my_routes()))
 }
 
@@ -195,18 +205,19 @@ impl FromRequestParts<AppState> for ClientNetwork {
 }
 
 /// Client tự đặt được phần đầu của `X-Forwarded-For`, chỉ phần tử cuối do proxy ngay trước server ghi
-/// là tin được. Một thuê bao IPv6 có cả dải /64 nên cả dải tính là một.
+/// là tin được; thiếu hoặc sai thì dùng địa chỉ kết nối. Một thuê bao IPv6 có cả dải /64 nên cả dải
+/// tính là một.
 fn client_network(
     headers: &HeaderMap,
     extensions: &Extensions,
     trust_proxy: bool,
 ) -> Option<IpAddr> {
-    let ip = if trust_proxy {
+    let forwarded = || -> Option<IpAddr> {
         let header = headers.get_all("x-forwarded-for").iter().next_back()?;
-        header.to_str().ok()?.rsplit(',').next()?.trim().parse().ok()?
-    } else {
-        extensions.get::<ConnectInfo<SocketAddr>>()?.ip()
+        header.to_str().ok()?.rsplit(',').next()?.trim().parse().ok()
     };
+    let direct = || Some(extensions.get::<ConnectInfo<SocketAddr>>()?.ip());
+    let ip = if trust_proxy { forwarded().or_else(direct)? } else { direct()? };
     Some(match ip {
         IpAddr::V4(_) => ip,
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
@@ -255,6 +266,13 @@ mod tests {
         let mut extensions = Extensions::new();
         extensions.insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 9], 1))));
         client_network(&headers, &extensions, trust_proxy).unwrap().to_string()
+    }
+
+    #[test]
+    fn missing_or_broken_forwarded_address_falls_back_to_the_connection() {
+        for forwarded in [&[][..], &[""], &["khong-phai-ip"], &["1.1.1.1, "], &["1.1.1.1", "x"]] {
+            assert_eq!(network(forwarded, true), "10.0.0.9", "{forwarded:?}");
+        }
     }
 
     #[test]

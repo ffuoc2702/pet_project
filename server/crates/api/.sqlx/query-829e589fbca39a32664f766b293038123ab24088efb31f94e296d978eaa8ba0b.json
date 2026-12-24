@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM sports WHERE code = $1) AS \"sport!\",\n                  ($2::text IS NULL OR EXISTS (\n                      SELECT 1 FROM sport_formats WHERE code = $2 AND sport_code = $1)) AS \"format!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sport!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "format!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "829e589fbca39a32664f766b293038123ab24088efb31f94e296d978eaa8ba0b"
+}

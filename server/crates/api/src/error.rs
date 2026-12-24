@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use domain::{Violation, account::AccountError, listing::ListingError};
+use domain::{Violation, account::AccountError, listing::ListingError, watch::WatchError};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -112,6 +112,12 @@ impl From<ListingError> for ApiError {
             _ => StatusCode::CONFLICT,
         };
         Self::new(status, error.code(), error.to_string())
+    }
+}
+
+impl From<WatchError> for ApiError {
+    fn from(error: WatchError) -> Self {
+        Self::new(StatusCode::CONFLICT, error.code(), error.to_string())
     }
 }
 

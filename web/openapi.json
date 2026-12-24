@@ -1774,6 +1774,246 @@
           }
         }
       }
+    },
+    "/api/watches": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Theo dõi của tôi, mới nhất trước.",
+        "operationId": "list_watches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Watch"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Tạo và bật ngay. Kèo đang mở mà khớp cũng được báo.",
+        "operationId": "create_watch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watches/{id}": {
+      "delete": {
+        "tags": [
+          "watches"
+        ],
+        "operationId": "delete_watch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Sửa theo dõi đã hết hạn thì nó về \"tạm dừng\", phải bật lại.",
+        "operationId": "edit_watch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditWatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watches/{id}/pause": {
+      "post": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Tạm dừng; đang tạm dừng rồi thì không đổi gì.",
+        "operationId": "pause_watch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watches/{id}/resume": {
+      "post": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Bật lại, có tính hạn mức. Kèo đã báo trước đó không báo lại.",
+        "operationId": "resume_watch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2103,7 +2343,71 @@
           }
         }
       },
+      "CreateWatch": {
+        "type": "object",
+        "required": [
+          "sportCode",
+          "latitude",
+          "longitude",
+          "radius",
+          "fromDate",
+          "toDate"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean"
+          },
+          "formatCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "placeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên để người dùng nhận ra điểm trung tâm, tối đa 100 ký tự."
+          },
+          "radius": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sportCode": {
+            "type": "string"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "Created": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreatedWatch": {
         "type": "object",
         "required": [
           "id"
@@ -2260,6 +2564,72 @@
           }
         },
         "additionalProperties": false
+      },
+      "EditWatch": {
+        "type": "object",
+        "description": "Trường nào bỏ trống thì giữ nguyên. Đổi môn mà không gửi `formatCode` thì bỏ thể thức cũ.",
+        "properties": {
+          "email": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "formatCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gửi `null` để nhận mọi thể thức."
+          },
+          "fromDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "placeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "radius": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "sportCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
       },
       "EmailBody": {
         "type": "object",
@@ -3032,6 +3402,89 @@
             "description": "Mật khẩu đã đặt lúc đăng ký: người khác đăng ký hộ email này thì không chiếm được tài khoản."
           }
         }
+      },
+      "Watch": {
+        "type": "object",
+        "required": [
+          "id",
+          "sportCode",
+          "sportName",
+          "latitude",
+          "longitude",
+          "radius",
+          "fromDate",
+          "toDate",
+          "email",
+          "status"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Gửi thêm email khi có kèo khớp."
+          },
+          "formatCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` là mọi thể thức."
+          },
+          "formatName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Ngày theo giờ Việt Nam, gồm trọn cả hai đầu."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "placeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "radius": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mét."
+          },
+          "sportCode": {
+            "type": "string"
+          },
+          "sportName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WatchStatus"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "WatchStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "expired"
+        ]
       },
       "WithdrawRequest": {
         "type": "object",

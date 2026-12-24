@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO watch_deliveries (user_id, listing_id)\n         SELECT $1, id FROM unnest($2::uuid[]) id ORDER BY id\n         ON CONFLICT DO NOTHING RETURNING listing_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "watch_deliveries",
+            "name": "listing_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8908c26bfaf2da2be157422fc8b13f06d49071a73e2949601c549217d3b720d1"
+}

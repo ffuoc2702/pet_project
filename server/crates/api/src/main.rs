@@ -12,6 +12,7 @@ mod settings;
 mod sports;
 #[cfg(test)]
 mod tests;
+mod watches;
 mod worker;
 
 use std::net::SocketAddr;

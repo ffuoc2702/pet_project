@@ -12,11 +12,11 @@ use uuid::Uuid;
 
 use crate::{
     auth::AuthUser,
-    emails,
+    emails::{self, OptOut},
     error::{ApiError, Problem},
     http::{AppState, Path, Query},
 };
-pub use content::Notice;
+pub use content::{Notice, Text, watch_match};
 
 const PAGE_SIZE: i64 = 20;
 
@@ -29,7 +29,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// Ghi thông báo về một kèo, trong cùng transaction với thao tác gây ra nó.
-/// Người xuất hiện nhiều lần trong `recipients` chỉ nhận một bản.
 pub async fn send(
     state: &AppState,
     db: &mut PgConnection,
@@ -48,6 +47,29 @@ pub async fn send(
     .fetch_one(&mut *db)
     .await?;
     let text = notice.text(&about);
+    insert(db, recipients, &text, listing_id).await?;
+    if notice.is_urgent() {
+        let (only_while, expires_at) = notice.relevance(&about).unzip();
+        let email = emails::Draft {
+            subject: text.title,
+            body: format!("{}\n\nXem kèo: {}", text.body, listing_url(state, listing_id)),
+            opt_out: OptOut::Account,
+            listing_id: Some(listing_id),
+            only_while,
+            expires_at,
+        };
+        emails::enqueue(db, recipients, email).await?;
+    }
+    Ok(())
+}
+
+/// Người xuất hiện nhiều lần trong `recipients` chỉ nhận một bản.
+pub async fn insert(
+    db: &mut PgConnection,
+    recipients: &[Uuid],
+    text: &Text,
+    listing_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO notifications (user_id, kind, title, body, listing_id)
          SELECT DISTINCT recipient, $2, $3, $4, $5::uuid FROM unnest($1::uuid[]) recipient",
@@ -57,19 +79,8 @@ pub async fn send(
         text.body,
         listing_id,
     )
-    .execute(&mut *db)
+    .execute(db)
     .await?;
-    if notice.is_urgent() {
-        let (only_while, expires_at) = notice.relevance(&about).unzip();
-        let email = emails::Draft {
-            subject: text.title,
-            body: format!("{}\n\nXem kèo: {}", text.body, listing_url(state, listing_id)),
-            listing_id: Some(listing_id),
-            only_while,
-            expires_at,
-        };
-        emails::enqueue(db, recipients, email).await?;
-    }
     Ok(())
 }
 

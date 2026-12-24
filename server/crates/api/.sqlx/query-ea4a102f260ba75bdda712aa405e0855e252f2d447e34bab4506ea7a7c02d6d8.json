@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE watches SET sport_code = $2, format_code = $3, place_name = $4, latitude = $5,\n                longitude = $6, radius_meters = $7, from_date = $8, to_date = $9, send_email = $10,\n                is_paused = $11\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Float8",
+        "Float8",
+        "Int4",
+        "Date",
+        "Date",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea4a102f260ba75bdda712aa405e0855e252f2d447e34bab4506ea7a7c02d6d8"
+}

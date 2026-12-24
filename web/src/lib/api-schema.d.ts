@@ -559,6 +559,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Theo dõi của tôi, mới nhất trước. */
+        get: operations["list_watches"];
+        put?: never;
+        /** Tạo và bật ngay. Kèo đang mở mà khớp cũng được báo. */
+        post: operations["create_watch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_watch"];
+        options?: never;
+        head?: never;
+        /** Sửa theo dõi đã hết hạn thì nó về "tạm dừng", phải bật lại. */
+        patch: operations["edit_watch"];
+        trace?: never;
+    };
+    "/api/watches/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạm dừng; đang tạm dừng rồi thì không đổi gì. */
+        post: operations["pause_watch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bật lại, có tính hạn mức. Kèo đã báo trước đó không báo lại. */
+        post: operations["resume_watch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -667,7 +736,28 @@ export interface components {
             title: string;
             venueName: string;
         };
+        CreateWatch: {
+            email?: boolean;
+            formatCode?: string | null;
+            /** Format: date */
+            fromDate: string;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            /** @description Tên để người dùng nhận ra điểm trung tâm, tối đa 100 ký tự. */
+            placeName?: string | null;
+            /** Format: int32 */
+            radius: number;
+            sportCode: string;
+            /** Format: date */
+            toDate: string;
+        };
         Created: {
+            /** Format: uuid */
+            id: string;
+        };
+        CreatedWatch: {
             /** Format: uuid */
             id: string;
         };
@@ -709,6 +799,24 @@ export interface components {
             startsAt?: string | null;
             title?: string | null;
             venueName?: string | null;
+        };
+        /** @description Trường nào bỏ trống thì giữ nguyên. Đổi môn mà không gửi `formatCode` thì bỏ thể thức cũ. */
+        EditWatch: {
+            email?: boolean | null;
+            /** @description Gửi `null` để nhận mọi thể thức. */
+            formatCode?: string | null;
+            /** Format: date */
+            fromDate?: string | null;
+            /** Format: double */
+            latitude?: number | null;
+            /** Format: double */
+            longitude?: number | null;
+            placeName?: string | null;
+            /** Format: int32 */
+            radius?: number | null;
+            sportCode?: string | null;
+            /** Format: date */
+            toDate?: string | null;
         };
         EmailBody: {
             email: string;
@@ -958,6 +1066,37 @@ export interface components {
             /** @description Mật khẩu đã đặt lúc đăng ký: người khác đăng ký hộ email này thì không chiếm được tài khoản. */
             password: string;
         };
+        Watch: {
+            /** @description Gửi thêm email khi có kèo khớp. */
+            email: boolean;
+            /** @description `null` là mọi thể thức. */
+            formatCode?: string | null;
+            formatName?: string | null;
+            /**
+             * Format: date
+             * @description Ngày theo giờ Việt Nam, gồm trọn cả hai đầu.
+             */
+            fromDate: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            placeName?: string | null;
+            /**
+             * Format: int32
+             * @description Mét.
+             */
+            radius: number;
+            sportCode: string;
+            sportName: string;
+            status: components["schemas"]["WatchStatus"];
+            /** Format: date */
+            toDate: string;
+        };
+        /** @enum {string} */
+        WatchStatus: "active" | "paused" | "expired";
         WithdrawRequest: {
             /** @description Bắt buộc khi đã được nhận mà rút sau hạn chót hoặc sau khi trận đã xác nhận. */
             reason?: string | null;
@@ -2304,6 +2443,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sport"][];
+                };
+            };
+        };
+    };
+    list_watches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watch"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWatch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedWatch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    edit_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditWatch"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pause_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
